@@ -67,7 +67,7 @@ $catLabel = ['fact' => 'Fact', 'story' => 'Story', 'view' => 'View on life'];
         <button class="btn">Add question</button>
       </form>
       <?php if ($suggested): ?>
-        <h3>Family questions</h3>
+        <h3>Coming up next</h3>
         <ul class="plain small">
           <?php foreach ($suggested as $sq): ?><li><?= e($sq['text']) ?></li><?php endforeach; ?>
         </ul>
@@ -76,6 +76,26 @@ $catLabel = ['fact' => 'Fact', 'story' => 'Story', 'view' => 'View on life'];
   </aside>
 
   <section class="feed">
+    <?php if ($pending): ?>
+      <div class="card follow-ups" id="follow-ups">
+        <h2>Suggested follow-ups</h2>
+        <p class="muted">Questions picked up from <?= e($first) ?>'s recent stories. Edit any wording, then add it to the queue or dismiss it.</p>
+        <?php foreach ($pending as $pq): ?>
+          <form method="post" action="/questions/<?= (int) $pq['id'] ?>/review" class="follow-up">
+            <?= csrf_field() ?>
+            <?php if ($pq['source'] || $pq['source_text']): ?>
+              <p class="meta">From: <?= e($pq['source'] ?: mb_strimwidth((string) $pq['source_text'], 0, 80, '...')) ?></p>
+            <?php endif; ?>
+            <label class="sr-only" for="fq<?= (int) $pq['id'] ?>">Question</label>
+            <textarea id="fq<?= (int) $pq['id'] ?>" name="text" rows="2" maxlength="300"><?= e($pq['text']) ?></textarea>
+            <div class="actions">
+              <button class="btn small" name="action" value="approve">Add to queue</button>
+              <button class="btn small secondary" name="action" value="dismiss">Dismiss</button>
+            </div>
+          </form>
+        <?php endforeach; ?>
+      </div>
+    <?php endif; ?>
     <?php if (!$answers): ?>
       <div class="card centre">
         <h2>No stories yet</h2>

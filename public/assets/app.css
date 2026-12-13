@@ -101,6 +101,9 @@ ul.small { font-size: .9rem; }
 .comment-form { display: flex; gap: 8px; margin-top: 8px; }
 .comment-form input { margin: 0; }
 
+.follow-ups { border-color: #e3c8b8; background: #fffaf6; }
+.follow-up { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+.follow-up textarea { font-size: 1rem; margin-bottom: 8px; }
 .tabs { display: flex; gap: 6px; margin-bottom: 20px; flex-wrap: wrap; }
 .tabs a { padding: 8px 14px; border-radius: 999px; text-decoration: none; color: var(--ink); background: var(--card); border: 1px solid var(--line); font-size: .95rem; }
 .tabs a.active { background: var(--accent); border-color: var(--accent); color: #fff; }

@@ -302,6 +302,41 @@ q("UPDATE users SET last_digest_at = ? WHERE email = 'pat@example.com'", [gmdate
 Digest::runDue();
 check(last_mail('pat@example.com', 'this week') === null, 'no digest of your own stories sent back to you');
 
+echo "AI follow-up questions\n";
+putenv('SLICKIFY_FAKE_AI=' . json_encode(['questions' => [
+    ['text' => 'Who was Aunt Ruth, and what was she like?', 'category' => 'story', 'age' => 10],
+    ['text' => 'What did the river sound like when it cracked in spring — loud or quiet?', 'category' => 'fact', 'age' => null],
+]]));
+$mom = one('SELECT * FROM storytellers WHERE id = ?', [$stId]);
+$longId = Answers::addText($mom, null, null, 'web', str_repeat('Aunt Ruth used to take us down to the river every Sunday when the ice was thick enough to walk on. ', 3), 1.0, ['title' => 'Sundays on the ice', 'era' => 'childhood']);
+check((int) one("SELECT COUNT(*) c FROM jobs WHERE type = 'followups' AND payload LIKE ?", ['%"answer_id":' . $longId . '%'])['c'] === 1, 'a new story queues a follow-up job');
+q("UPDATE jobs SET run_after = ? WHERE type = 'followups'", [now()]);
+Jobs::run();
+$fus = all("SELECT * FROM questions WHERE storyteller_id = ? AND type = 'followup' AND source_answer_id = ? ORDER BY id", [$stId, $longId]);
+check(count($fus) === 2 && (int) $fus[0]['approved'] === 0, 'two follow-ups created, waiting for review');
+check($fus[0]['era'] === 'childhood' && !str_contains($fus[1]['text'], '—'), 'follow-up filed by age, em dash scrubbed');
+check(FollowUps::generate(Answers::addText($mom, null, null, 'web', 'Short one.')) === 0, 'very short stories do not generate follow-ups');
+$r = http('GET', "/storytellers/$stId");
+check(str_contains($r['body'], 'Suggested follow-ups') && str_contains($r['body'], 'Aunt Ruth, and what was she like'), 'owner sees suggested follow-ups on the story page');
+$csrf = csrf_from($r['body']);
+http('POST', '/questions/' . $fus[0]['id'] . '/review', ['_csrf' => $csrf, 'action' => 'approve', 'text' => 'Tell me about Aunt Ruth. What was she like?']);
+$fq = one('SELECT * FROM questions WHERE id = ?', [$fus[0]['id']]);
+check((int) $fq['approved'] === 1 && $fq['text'] === 'Tell me about Aunt Ruth. What was she like?', 'owner can edit and approve a follow-up');
+http('POST', '/questions/' . $fus[1]['id'] . '/review', ['_csrf' => $csrf, 'action' => 'dismiss']);
+check(one('SELECT id FROM questions WHERE id = ?', [$fus[1]['id']]) === null, 'owner can dismiss a follow-up');
+check(http('POST', '/questions/' . $fus[0]['id'] . '/review', ['_csrf' => 'x', 'action' => 'dismiss'], 'stranger')['status'] === 419, 'strangers cannot review follow-ups');
+$sentIt = false;
+for ($i = 0; $i < 2 && !$sentIt; $i++) {
+    q('UPDATE storytellers SET last_answer_at = ? WHERE id = ?', [now(), $stId]);
+    $sid = DailySender::send(one('SELECT * FROM storytellers WHERE id = ?', [$stId]), 'daily');
+    $sentIt = in_array((int) $fq['id'], array_map(fn ($x) => (int) $x['id'], Answers::sendQuestions($sid)), true);
+}
+check($sentIt, 'an approved follow-up goes out in one of the next emails');
+$pat = one("SELECT * FROM storytellers WHERE email = 'pat@example.com'");
+FollowUps::generate(Answers::addText($pat, null, null, 'web', str_repeat('My first job was at the hardware store on 9th Avenue, sweeping floors for Mr. Kowalski. ', 3)));
+check((int) one("SELECT MIN(approved) m FROM questions WHERE storyteller_id = ? AND type = 'followup'", [$pat['id']])['m'] === 1, 'your own follow-ups go straight into the queue');
+putenv('SLICKIFY_FAKE_AI');
+
 echo "Reply parser edge cases\n";
 $q3 = [1 => ['text' => 'Where were you born?'], 2 => ['text' => 'Tell me about your first car.'], 3 => ['text' => 'What do you believe in?']];
 $p = ReplyParser::split("My first car was a blue Ford Pinto that never started in the cold.", $q3);

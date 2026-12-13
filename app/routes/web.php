@@ -149,7 +149,21 @@ return [
         foreach (array_unique(array_filter(array_column($answers, 'send_id'))) as $sid) {
             $sendQuestions[$sid] = Answers::sendQuestions((int) $sid);
         }
-        $suggested = all("SELECT * FROM questions WHERE storyteller_id = ? ORDER BY created_at DESC LIMIT 20", [$st['id']]);
+        $pending = $user['role'] === 'owner' ? all(
+            "SELECT q.*, COALESCE(sq.text, a.title) AS source, a.text_raw AS source_text
+             FROM questions q
+             LEFT JOIN answers a ON a.id = q.source_answer_id
+             LEFT JOIN questions sq ON sq.id = a.question_id
+             WHERE q.storyteller_id = ? AND q.approved = 0 ORDER BY q.id",
+            [$st['id']]
+        ) : [];
+        $suggested = all(
+            "SELECT q.* FROM questions q
+             WHERE q.storyteller_id = ? AND q.approved = 1
+               AND NOT EXISTS (SELECT 1 FROM send_questions sq WHERE sq.question_id = q.id)
+             ORDER BY q.id LIMIT 20",
+            [$st['id']]
+        );
         view('storyteller_show', [
             'title'         => $st['name'],
             'user'          => $user,
@@ -163,6 +177,7 @@ return [
             'overall'       => Coverage::overall($st),
             'filterEra'     => $era,
             'suggested'     => $suggested,
+            'pending'       => $pending,
         ]);
     }],
 
@@ -207,6 +222,26 @@ return [
             flash('Thanks. Your question will be in one of the next sends.');
         }
         redirect('/storytellers/' . $st['id'] . '#suggest');
+    }],
+
+    ['POST', '/questions/(?<id>\d+)/review', function (string $id) {
+        $user = require_owner();
+        $q = one(
+            'SELECT q.* FROM questions q JOIN storytellers s ON s.id = q.storyteller_id WHERE q.id = ? AND s.account_id = ?',
+            [(int) $id, $user['account_id']]
+        );
+        if (!$q) {
+            abort(404);
+        }
+        if (post('action') === 'dismiss') {
+            q('DELETE FROM questions WHERE id = ?', [$q['id']]);
+            flash('Dismissed.');
+        } else {
+            $text = mb_substr(post('text'), 0, 300) ?: $q['text'];
+            q('UPDATE questions SET text = ?, approved = 1 WHERE id = ?', [$text, $q['id']]);
+            flash('Added. It will go out in one of the next emails.');
+        }
+        redirect('/storytellers/' . $q['storyteller_id'] . '#follow-ups');
     }],
 
     ['GET', '/storytellers/(?<id>\d+)/export', function (string $id) {

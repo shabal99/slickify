@@ -38,5 +38,6 @@ final class Transcriber
             throw $status >= 400 && $status < 500 && $status !== 429 ? new PermanentJobFailure($msg) : new RuntimeException($msg);
         }
         q("UPDATE answers SET text_raw = ?, transcript_status = 'done' WHERE id = ?", [trim($json['text']), $answerId]);
+        FollowUps::queue($answerId);
     }
 }

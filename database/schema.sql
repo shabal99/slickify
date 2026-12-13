@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS questions (
   easy TINYINT(1) NOT NULL DEFAULT 0,
   storyteller_id INT UNSIGNED NULL,
   submitted_by INT UNSIGNED NULL,
+  source_answer_id INT UNSIGNED NULL,
   approved TINYINT(1) NOT NULL DEFAULT 1,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_q_text_st (text(190), storyteller_id),

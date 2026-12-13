@@ -32,6 +32,12 @@ return [
         'model'          => 'gpt-transcribe',
     ],
 
+    // AI follow-up questions. Uses the OpenAI key above. Set 'followups' => false to turn off.
+    'ai' => [
+        'model'     => 'gpt-5.6-luna',
+        'followups' => true,
+    ],
+
     // Outside the web root. Audio, photos and the dev mail log live here.
     'storage_path' => __DIR__ . '/storage',
 

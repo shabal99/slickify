@@ -64,6 +64,7 @@ if (in_array($config['transcription']['model'] ?? '', ['', 'whisper-1', 'gpt-4o-
     $config['transcription']['model'] = 'gpt-transcribe';
 }
 
+$config['ai'] = ($config['ai'] ?? []) + ['model' => 'gpt-5.6-luna', 'followups' => true];
 $config['storage_path'] = $root . '/storage';
 
 // Write it

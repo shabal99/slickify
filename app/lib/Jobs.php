@@ -32,6 +32,7 @@ final class Jobs
                 $payload = json_decode($job['payload'], true) ?: [];
                 match ($job['type']) {
                     'transcribe' => Transcriber::transcribe((int) $payload['answer_id']),
+                    'followups'  => FollowUps::generate((int) $payload['answer_id']),
                     default      => throw new RuntimeException('Unknown job type ' . $job['type']),
                 };
                 q("UPDATE jobs SET status = 'done', last_error = NULL WHERE id = ?", [$job['id']]);

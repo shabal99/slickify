@@ -72,6 +72,17 @@ final class QuestionPicker
             }
         }
 
+        // Approved follow-ups and family questions that haven't gone out yet pull their era forward.
+        $lastEra = $recent[0]['era'] ?? null;
+        foreach (all(
+            "SELECT id, era FROM questions WHERE storyteller_id = ? AND approved = 1 AND type IN ('followup','family') ORDER BY id",
+            [$stId]
+        ) as $pq) {
+            if (!isset($history['sent'][(int) $pq['id']]) && $pq['era'] !== $lastEra && in_array($pq['era'], $eligible, true)) {
+                return $pq['era'];
+            }
+        }
+
         $recentEras = array_column($recent, 'era');
         $candidates = array_values(array_filter(
             $eligible,

@@ -24,6 +24,9 @@ final class Answers
             'match_confidence' => $confidence,
         ]);
         self::touch($st);
+        if (mb_strlen(trim($text)) > 0) {
+            FollowUps::queue($id);
+        }
         return $id;
     }
 

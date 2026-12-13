@@ -47,7 +47,7 @@ tests/e2e.php   end-to-end test (needs a local server and mail_driver = log)
 4. **Database:** create a database and user in CyberPanel, then:
    ```
    cd /home/slickify.com/app
-   cp config.example.php config.php   # fill in db, Postmark, keys, app_url
+   php bin/configure.php              # asks for the database, Postmark token and keys, writes config.php
    php bin/setup.php
    ```
 5. **Permissions:** the web server user needs to write to `storage/`:

@@ -1,0 +1,18 @@
+@page { size: 6in 9in; margin: 0.75in 0.7in 0.85in; }
+body { margin: 0 auto; max-width: 640px; padding: 24px; font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  font-size: 12pt; line-height: 1.6; color: #222; background: #fff; }
+.toolbar { display: flex; gap: 18px; align-items: center; padding: 10px 0 30px; font-family: Arial, sans-serif; font-size: 14px; }
+.toolbar a { color: #7a3e2b; }
+.toolbar button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid #7a3e2b; background: #7a3e2b; color: #fff; cursor: pointer; }
+.title-page { text-align: center; padding: 120px 0; page-break-after: always; break-after: page; }
+.title-page h1 { font-size: 30pt; margin: 0 0 12px; font-weight: normal; }
+.subtitle { font-style: italic; font-size: 14pt; }
+.years { color: #666; }
+.chapter { break-before: page; page-break-before: always; padding-top: 30px; }
+.chapter h2 { font-size: 20pt; font-weight: normal; margin: 0; }
+.chapter-years { color: #777; font-style: italic; margin: 4px 0 28px; }
+article { margin-bottom: 26px; break-inside: avoid-page; }
+article h3 { font-size: 12pt; font-style: italic; font-weight: normal; color: #555; margin: 0 0 8px; }
+article p { margin: 0 0 10px; text-align: justify; hyphens: auto; }
+.empty { text-align: center; color: #777; }
+@media print { .toolbar { display: none; } body { padding: 0; max-width: none; } }

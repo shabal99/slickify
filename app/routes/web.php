@@ -1,0 +1,465 @@
+<?php
+declare(strict_types=1);
+
+// [method, path regex with named groups, handler]
+return [
+
+    // ---------- Public ----------
+
+    ['GET', '/', function () {
+        view('home', ['title' => 'Life stories that deserve to be told']);
+    }],
+
+    ['GET', '/signup', function () {
+        view('signup', ['title' => 'Start a life story']);
+    }],
+
+    ['POST', '/signup', function () {
+        $name = mb_substr(post('name'), 0, 190);
+        $email = mb_strtolower(post('email'));
+        if ($name === '' || !valid_email($email)) {
+            flash('Please enter your name and a valid email address.');
+            redirect('/signup');
+        }
+        if (rate_limited('signup:' . ($_SERVER['REMOTE_ADDR'] ?? ''), 10, 3600)) {
+            abort(429, 'Too many attempts. Please wait a while and try again.');
+        }
+        $user = one('SELECT * FROM users WHERE email = ?', [$email]);
+        if (!$user) {
+            db()->beginTransaction();
+            $accountId = insert('accounts', ['name' => first_name($name) . "'s family"]);
+            $userId = insert('users', ['account_id' => $accountId, 'email' => $email, 'name' => $name, 'role' => 'owner']);
+            db()->commit();
+            $user = one('SELECT * FROM users WHERE id = ?', [$userId]);
+            Auth::sendLoginEmail($user, 'Welcome to Slickify. Click below to set up the first storyteller.');
+        } else {
+            Auth::sendLoginEmail($user);
+        }
+        $_SESSION['after_login'] = '/storytellers/new';
+        view('check_email', ['title' => 'Check your email', 'email' => $email]);
+    }],
+
+    ['GET', '/login', function () {
+        if (current_user()) {
+            redirect('/dashboard');
+        }
+        view('login', ['title' => 'Sign in']);
+    }],
+
+    ['POST', '/login', function () {
+        $email = mb_strtolower(post('email'));
+        if (rate_limited('login:' . $email, 5, 3600) || rate_limited('loginip:' . ($_SERVER['REMOTE_ADDR'] ?? ''), 20, 3600)) {
+            abort(429, 'Too many sign-in emails requested. Please wait a while and try again.');
+        }
+        if (valid_email($email) && ($user = one('SELECT * FROM users WHERE email = ?', [$email]))) {
+            Auth::sendLoginEmail($user);
+        }
+        // Same response either way, so the form can't be used to check who has an account.
+        view('check_email', ['title' => 'Check your email', 'email' => $email]);
+    }],
+
+    ['GET', '/auth/(?<token>[a-f0-9]{64})', function (string $token) {
+        $user = Auth::consume($token);
+        if (!$user) {
+            abort(403, 'That sign-in link has expired or was already used. Request a new one from the sign-in page.');
+        }
+        login_user($user);
+        $next = $_SESSION['after_login'] ?? '/dashboard';
+        unset($_SESSION['after_login']);
+        redirect(str_starts_with($next, '/') && !str_starts_with($next, '//') ? $next : '/dashboard');
+    }],
+
+    ['POST', '/logout', function () {
+        $_SESSION = [];
+        session_destroy();
+        redirect('/');
+    }],
+
+    // ---------- Subscriber and family ----------
+
+    ['GET', '/dashboard', function () {
+        $user = require_user();
+        $storytellers = all('SELECT * FROM storytellers WHERE account_id = ? ORDER BY id', [$user['account_id']]);
+        if (!$storytellers && $user['role'] === 'owner') {
+            redirect('/storytellers/new');
+        }
+        foreach ($storytellers as &$st) {
+            $st['overall'] = Coverage::overall($st);
+            $st['answer_count'] = (int) one('SELECT COUNT(*) c FROM answers WHERE storyteller_id = ?', [$st['id']])['c'];
+        }
+        unset($st);
+        view('dashboard', ['title' => 'Your storytellers', 'user' => $user, 'storytellers' => $storytellers]);
+    }],
+
+    ['GET', '/storytellers/new', function () {
+        require_owner();
+        view('storyteller_form', ['title' => 'Add a storyteller', 'st' => null]);
+    }],
+
+    ['POST', '/storytellers', function () {
+        $user = require_owner();
+        $data = storyteller_input();
+        $data['account_id'] = $user['account_id'];
+        $id = insert('storytellers', $data);
+        flash('Added ' . first_name($data['name']) . '. The first questions go out at ' . hour_label((int) $data['send_hour']) . ' their time. You can also send the first set now.');
+        redirect('/storytellers/' . $id);
+    }],
+
+    ['GET', '/storytellers/(?<id>\d+)', function (string $id) {
+        $user = require_user();
+        $st = account_storyteller((int) $id);
+        $era = isset($_GET['era']) && isset(Eras::ALL[$_GET['era']]) ? $_GET['era'] : null;
+        $params = [$st['id']];
+        $sql = "SELECT a.*, q.text AS question, q.era AS era, q.category
+                FROM answers a LEFT JOIN questions q ON q.id = a.question_id
+                WHERE a.storyteller_id = ?";
+        if ($era) {
+            $sql .= ' AND q.era = ?';
+            $params[] = $era;
+        }
+        $answers = all($sql . ' ORDER BY a.created_at DESC, a.id DESC LIMIT 200', $params);
+        $ids = array_column($answers, 'id') ?: [0];
+        $in = implode(',', array_map('intval', $ids));
+        $media = $reactions = [];
+        foreach (all("SELECT * FROM media WHERE answer_id IN ($in)") as $m) {
+            $media[$m['answer_id']][] = $m;
+        }
+        foreach (all("SELECT r.*, u.name AS user_name FROM reactions r JOIN users u ON u.id = r.user_id WHERE r.answer_id IN ($in) ORDER BY r.created_at") as $r) {
+            $reactions[$r['answer_id']][] = $r;
+        }
+        $sendQuestions = [];
+        foreach (array_unique(array_filter(array_column($answers, 'send_id'))) as $sid) {
+            $sendQuestions[$sid] = Answers::sendQuestions((int) $sid);
+        }
+        $suggested = all("SELECT * FROM questions WHERE storyteller_id = ? ORDER BY created_at DESC LIMIT 20", [$st['id']]);
+        view('storyteller_show', [
+            'title'         => $st['name'],
+            'user'          => $user,
+            'st'            => $st,
+            'answers'       => $answers,
+            'media'         => $media,
+            'reactions'     => $reactions,
+            'sendQuestions' => $sendQuestions,
+            'coverage'      => Coverage::report($st),
+            'overall'       => Coverage::overall($st),
+            'filterEra'     => $era,
+            'suggested'     => $suggested,
+        ]);
+    }],
+
+    ['GET', '/storytellers/(?<id>\d+)/settings', function (string $id) {
+        require_owner();
+        $st = account_storyteller((int) $id);
+        view('storyteller_form', ['title' => 'Settings for ' . $st['name'], 'st' => $st]);
+    }],
+
+    ['POST', '/storytellers/(?<id>\d+)/settings', function (string $id) {
+        require_owner();
+        $st = account_storyteller((int) $id);
+        $data = storyteller_input();
+        $data['status'] = post('status') === 'paused' ? 'paused' : 'active';
+        $sets = implode(', ', array_map(fn ($k) => "$k = ?", array_keys($data)));
+        q("UPDATE storytellers SET $sets WHERE id = ?", [...array_values($data), $st['id']]);
+        flash('Settings saved.');
+        redirect('/storytellers/' . $st['id']);
+    }],
+
+    ['POST', '/storytellers/(?<id>\d+)/send-now', function (string $id) {
+        require_owner();
+        $st = account_storyteller((int) $id);
+        DailySender::send($st, 'daily');
+        flash('Sent today\'s questions to ' . $st['email'] . '.');
+        redirect('/storytellers/' . $st['id']);
+    }],
+
+    ['POST', '/storytellers/(?<id>\d+)/questions', function (string $id) {
+        $user = require_user();
+        $st = account_storyteller((int) $id);
+        $text = mb_substr(post('text'), 0, 500);
+        $category = in_array(post('category'), ['fact', 'story', 'view'], true) ? post('category') : 'story';
+        $era = isset(Eras::ALL[post('era')]) ? post('era') : 'whole_life';
+        if (mb_strlen($text) < 8) {
+            flash('Please write out the question.');
+        } else {
+            insert('questions', [
+                'text' => $text, 'category' => $category, 'era' => $era, 'type' => 'family',
+                'storyteller_id' => $st['id'], 'submitted_by' => $user['id'],
+            ]);
+            flash('Thanks. Your question will be in one of the next sends.');
+        }
+        redirect('/storytellers/' . $st['id'] . '#suggest');
+    }],
+
+    ['GET', '/storytellers/(?<id>\d+)/export', function (string $id) {
+        require_user();
+        $st = account_storyteller((int) $id);
+        $answers = all(
+            "SELECT a.*, q.text AS question, q.era FROM answers a LEFT JOIN questions q ON q.id = a.question_id
+             WHERE a.storyteller_id = ? AND COALESCE(a.text_raw, '') <> '' ORDER BY a.created_at",
+            [$st['id']]
+        );
+        if (($_GET['format'] ?? '') === 'json') {
+            header('Content-Type: application/json');
+            header('Content-Disposition: attachment; filename="slickify-' . $st['id'] . '.json"');
+            echo json_encode(['storyteller' => [
+                'name' => $st['name'], 'birth_year' => (int) $st['birth_year'],
+            ], 'answers' => array_map(fn ($a) => [
+                'question' => $a['question'], 'era' => $a['era'], 'answer' => $a['text_raw'],
+                'channel' => $a['channel'], 'answered_at' => $a['created_at'] . 'Z',
+            ], $answers)], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+            return;
+        }
+        $byEra = [];
+        foreach ($answers as $a) {
+            $byEra[$a['era'] ?? 'whole_life'][] = $a;
+        }
+        $ordered = [];
+        foreach (array_keys(Eras::ALL) as $e) {
+            if (!empty($byEra[$e])) {
+                $ordered[$e] = $byEra[$e];
+            }
+        }
+        view('export', ['title' => $st['name'] . ': life story draft', 'st' => $st, 'chapters' => $ordered], 'print');
+    }],
+
+    ['POST', '/answers/(?<id>\d+)/react', function (string $id) {
+        $user = require_user();
+        $a = member_answer((int) $id);
+        if (post('kind') === 'comment') {
+            $body = mb_substr(post('body'), 0, 2000);
+            if ($body !== '') {
+                insert('reactions', ['answer_id' => $a['id'], 'user_id' => $user['id'], 'kind' => 'comment', 'body' => $body]);
+            }
+        } else {
+            $existing = one("SELECT id FROM reactions WHERE answer_id = ? AND user_id = ? AND kind = 'heart'", [$a['id'], $user['id']]);
+            $existing
+                ? q('DELETE FROM reactions WHERE id = ?', [$existing['id']])
+                : insert('reactions', ['answer_id' => $a['id'], 'user_id' => $user['id'], 'kind' => 'heart']);
+        }
+        redirect('/storytellers/' . $a['storyteller_id'] . '#answer-' . $a['id']);
+    }],
+
+    ['POST', '/answers/(?<id>\d+)/question', function (string $id) {
+        require_owner();
+        $a = member_answer((int) $id);
+        $qid = (int) post('question_id');
+        $valid = $a['send_id'] ? array_column(Answers::sendQuestions((int) $a['send_id']), 'id') : [];
+        if (in_array($qid, array_map('intval', $valid), true)) {
+            q('UPDATE answers SET question_id = ?, match_confidence = 1.00 WHERE id = ?', [$qid, $a['id']]);
+            flash('Updated.');
+        }
+        redirect('/storytellers/' . $a['storyteller_id'] . '#answer-' . $a['id']);
+    }],
+
+    ['GET', '/media/(?<id>\d+)', function (string $id) {
+        $m = one('SELECT m.*, a.storyteller_id, s.account_id FROM media m JOIN answers a ON a.id = m.answer_id JOIN storytellers s ON s.id = a.storyteller_id WHERE m.id = ?', [(int) $id]);
+        if (!$m) {
+            abort(404);
+        }
+        $user = current_user();
+        $teller = session_storyteller();
+        $allowed = ($user && (int) $user['account_id'] === (int) $m['account_id'])
+            || ($teller && (int) $teller['id'] === (int) $m['storyteller_id']);
+        if (!$allowed) {
+            abort(403);
+        }
+        $file = storage_path($m['path']);
+        if (!is_file($file)) {
+            abort(404);
+        }
+        header('Content-Type: ' . $m['mime']);
+        header('Content-Length: ' . filesize($file));
+        header('Cache-Control: private, max-age=86400');
+        readfile($file);
+    }],
+
+    ['GET', '/account', function () {
+        $user = require_user();
+        $members = all('SELECT * FROM users WHERE account_id = ? ORDER BY role DESC, id', [$user['account_id']]);
+        view('account', ['title' => 'Account and family', 'user' => $user, 'members' => $members]);
+    }],
+
+    ['POST', '/account', function () {
+        $user = require_user();
+        q('UPDATE users SET name = ?, wants_digest = ? WHERE id = ?', [mb_substr(post('name'), 0, 190) ?: $user['name'], post('wants_digest') === '1' ? 1 : 0, $user['id']]);
+        flash('Saved.');
+        redirect('/account');
+    }],
+
+    ['POST', '/account/invite', function () {
+        $user = require_owner();
+        $name = mb_substr(post('name'), 0, 190);
+        $email = mb_strtolower(post('email'));
+        if ($name === '' || !valid_email($email)) {
+            flash('Please enter a name and a valid email address.');
+            redirect('/account');
+        }
+        if (one('SELECT id FROM users WHERE email = ?', [$email])) {
+            flash('That email already has a Slickify account. For now, each person can belong to one family.');
+            redirect('/account');
+        }
+        $newId = insert('users', ['account_id' => $user['account_id'], 'email' => $email, 'name' => $name, 'role' => 'family']);
+        Auth::sendLoginEmail(
+            one('SELECT * FROM users WHERE id = ?', [$newId]),
+            first_name($user['name']) . ' invited you to follow along on Slickify, where your family\'s life stories are being collected.'
+        );
+        flash("Invited $name.");
+        redirect('/account');
+    }],
+
+    ['POST', '/account/members/(?<id>\d+)/remove', function (string $id) {
+        $user = require_owner();
+        q("DELETE FROM users WHERE id = ? AND account_id = ? AND role = 'family'", [(int) $id, $user['account_id']]);
+        flash('Removed.');
+        redirect('/account');
+    }],
+
+    // ---------- Storyteller (answer link from the email) ----------
+
+    ['GET', '/a/(?<token>[a-f0-9]{32})', function (string $token) {
+        $send = answer_send($token);
+        $st = one('SELECT * FROM storytellers WHERE id = ?', [$send['storyteller_id']]);
+        $_SESSION['storyteller_id'] = (int) $st['id'];
+        $questions = Answers::sendQuestions((int) $send['id']);
+        $answered = [];
+        foreach (all('SELECT question_id, COUNT(*) c FROM answers WHERE send_id = ? GROUP BY question_id', [$send['id']]) as $r) {
+            $answered[(int) $r['question_id']] = (int) $r['c'];
+        }
+        view('answer', [
+            'title' => 'Your questions', 'st' => $st, 'send' => $send,
+            'questions' => $questions, 'answered' => $answered,
+        ], 'layout_teller');
+    }],
+
+    ['POST', '/a/(?<token>[a-f0-9]{32})/answer', function (string $token) {
+        $send = answer_send($token);
+        $st = one('SELECT * FROM storytellers WHERE id = ?', [$send['storyteller_id']]);
+        $qid = send_question_id($send, (int) post('question_id'));
+        $text = mb_substr(post('text'), 0, 60000);
+        $photo = $_FILES['photo'] ?? null;
+        $hasPhoto = $photo && ($photo['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK;
+        if ($text === '' && !$hasPhoto) {
+            flash('Write a few words first, or record your voice.');
+            redirect('/a/' . $token . '#q' . $qid);
+        }
+        $answerId = Answers::addText($st, $qid, (int) $send['id'], 'web', $text);
+        if ($hasPhoto && $photo['size'] <= Answers::MAX_UPLOAD_BYTES) {
+            $mime = (new finfo(FILEINFO_MIME_TYPE))->file($photo['tmp_name']) ?: '';
+            if (Answers::isImage($mime)) {
+                Answers::addImage($answerId, (int) $st['id'], (string) file_get_contents($photo['tmp_name']), $mime, (string) $photo['name']);
+            }
+        }
+        flash('Saved. Thank you!');
+        redirect('/a/' . $token);
+    }],
+
+    ['POST', '/a/(?<token>[a-f0-9]{32})/voice', function (string $token) {
+        header('Content-Type: application/json');
+        $send = answer_send($token);
+        $st = one('SELECT * FROM storytellers WHERE id = ?', [$send['storyteller_id']]);
+        $qid = send_question_id($send, (int) post('question_id'));
+        $file = $_FILES['audio'] ?? null;
+        if (!$file || ($file['error'] ?? 1) !== UPLOAD_ERR_OK || $file['size'] > Answers::MAX_UPLOAD_BYTES) {
+            http_response_code(400);
+            echo json_encode(['error' => 'The recording did not upload. Please try again.']);
+            return;
+        }
+        $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']) ?: '';
+        if (!Answers::isAudio($mime)) {
+            $mime = (string) ($file['type'] ?? '');
+        }
+        try {
+            $id = Answers::addVoice($st, $qid, (int) $send['id'], (string) file_get_contents($file['tmp_name']), $mime);
+        } catch (InvalidArgumentException $e) {
+            http_response_code(400);
+            echo json_encode(['error' => 'That recording format is not supported.']);
+            return;
+        }
+        echo json_encode(['ok' => true, 'answer_id' => $id]);
+    }],
+
+    ['POST', '/a/(?<token>[a-f0-9]{32})/more', function (string $token) {
+        $send = answer_send($token);
+        $st = one('SELECT * FROM storytellers WHERE id = ?', [$send['storyteller_id']]);
+        $next = DailySender::extra($st);
+        if (!$next) {
+            flash('You have answered everything we have for now. New questions are on the way.');
+            redirect('/a/' . $token);
+        }
+        redirect('/a/' . $next);
+    }],
+];
+
+// ---------- Route helpers ----------
+
+function storyteller_input(): array
+{
+    $name = mb_substr(post('name'), 0, 190);
+    $email = mb_strtolower(post('email'));
+    $year = (int) post('birth_year');
+    $tz = post('timezone');
+    $errors = [];
+    if ($name === '') {
+        $errors[] = 'name';
+    }
+    if (!valid_email($email)) {
+        $errors[] = 'a valid email';
+    }
+    if ($year < 1900 || $year > (int) gmdate('Y') - 10) {
+        $errors[] = 'a birth year';
+    }
+    if (!in_array($tz, DateTimeZone::listIdentifiers(), true)) {
+        $tz = (string) config('default_timezone');
+    }
+    if ($errors) {
+        flash('Please add ' . implode(', ', $errors) . '.');
+        redirect($_SERVER['REQUEST_URI'] === '/storytellers' ? '/storytellers/new' : $_SERVER['REQUEST_URI']);
+    }
+    return [
+        'name'       => $name,
+        'email'      => $email,
+        'birth_year' => $year,
+        'timezone'   => $tz,
+        'send_hour'  => max(0, min(23, (int) post('send_hour', '9'))),
+        'frequency'  => in_array(post('frequency'), ['daily', 'every_other_day', 'weekly'], true) ? post('frequency') : 'daily',
+    ];
+}
+
+function hour_label(int $h): string
+{
+    return ($h % 12 === 0 ? 12 : $h % 12) . ($h < 12 ? ' a.m.' : ' p.m.');
+}
+
+/** Answer belonging to the current user's account, or 404. */
+function member_answer(int $id): array
+{
+    $user = require_user();
+    $a = one('SELECT a.* FROM answers a JOIN storytellers s ON s.id = a.storyteller_id WHERE a.id = ? AND s.account_id = ?', [$id, $user['account_id']]);
+    if (!$a) {
+        abort(404);
+    }
+    return $a;
+}
+
+/** A send from an answer link. Links stay valid for 60 days. */
+function answer_send(string $token): array
+{
+    $send = one('SELECT * FROM sends WHERE token = ?', [$token]);
+    if (!$send) {
+        abort(404, 'We could not find these questions. Please use the link in your most recent email.');
+    }
+    if (time() - strtotime($send['sent_at'] . ' UTC') > 60 * 86400) {
+        abort(403, 'This link is more than 60 days old. Please use the link in your most recent email.');
+    }
+    return $send;
+}
+
+function send_question_id(array $send, int $questionId): int
+{
+    foreach (Answers::sendQuestions((int) $send['id']) as $q) {
+        if ((int) $q['id'] === $questionId) {
+            return $questionId;
+        }
+    }
+    abort(404);
+}

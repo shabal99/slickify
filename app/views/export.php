@@ -1,0 +1,30 @@
+<div class="toolbar">
+  <a href="/storytellers/<?= (int) $st['id'] ?>">&larr; Back</a>
+  <button type="button" class="print-btn">Print or save as PDF</button>
+  <a href="?format=json">Download all data (JSON)</a>
+</div>
+
+<section class="title-page">
+  <h1><?= e($st['name']) ?></h1>
+  <p class="subtitle">A life story, in their own words</p>
+  <p class="years">Born <?= (int) $st['birth_year'] ?></p>
+</section>
+
+<?php if (!$chapters): ?>
+  <p class="empty">No written answers yet. This draft fills in as stories arrive.</p>
+<?php endif; ?>
+
+<?php foreach ($chapters as $era => $items): ?>
+  <section class="chapter">
+    <h2><?= e(Eras::label($era)) ?></h2>
+    <?php if ($y = Eras::years($era, (int) $st['birth_year'])): ?><p class="chapter-years"><?= e($y) ?></p><?php endif; ?>
+    <?php foreach ($items as $a): ?>
+      <article>
+        <?php if ($a['question']): ?><h3><?= e($a['question']) ?></h3><?php endif; ?>
+        <?php foreach (preg_split("/\n\s*\n/", trim((string) $a['text_raw'])) as $para): ?>
+          <p><?= nl2br(e(trim($para))) ?></p>
+        <?php endforeach; ?>
+      </article>
+    <?php endforeach; ?>
+  </section>
+<?php endforeach; ?>

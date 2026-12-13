@@ -1,0 +1,39 @@
+<?php
+// Copy to config.php and fill in. config.php is git-ignored; never commit it.
+return [
+    'app_name' => 'Slickify',
+    'app_url'  => 'https://slickify.com',   // no trailing slash
+    'debug'    => false,
+
+    'db' => [
+        'host' => '127.0.0.1',
+        'name' => 'slickify',
+        'user' => 'slickify',
+        'pass' => 'change-me',
+    ],
+
+    // 'postmark' sends real email. 'log' writes each message to storage/mail/ (for local testing).
+    'mail_driver' => 'postmark',
+    'postmark' => [
+        'server_token'   => 'your-postmark-server-token',
+        'from'           => 'Slickify <stories@slickify.com>',
+        'message_stream' => 'outbound',
+        // Point this subdomain's MX record at inbound.postmarkapp.com and set it as the
+        // server's inbound domain in Postmark. Every send gets <token>@reply.slickify.com as Reply-To.
+        'inbound_domain' => 'reply.slickify.com',
+        // Long random string. Postmark inbound webhook URL:
+        // https://slickify.com/webhooks/postmark?key=THIS_VALUE
+        'webhook_key'    => 'generate-a-long-random-string',
+    ],
+
+    // Voice transcription (OpenAI audio API). Leave the key empty to store audio without transcripts.
+    'transcription' => [
+        'openai_api_key' => '',
+        'model'          => 'whisper-1',
+    ],
+
+    // Outside the web root. Audio, photos and the dev mail log live here.
+    'storage_path' => __DIR__ . '/storage',
+
+    'default_timezone' => 'America/Edmonton',
+];

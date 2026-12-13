@@ -1,0 +1,262 @@
+<?php
+// End-to-end test against a running dev server with mail_driver = 'log'.
+// Usage: php -S localhost:8080 -t public public/index.php &   then   php tests/e2e.php
+declare(strict_types=1);
+require __DIR__ . '/../app/bootstrap.php';
+
+const BASE = 'http://localhost:8080';
+$fails = 0;
+function check(bool $ok, string $label): void
+{
+    global $fails;
+    echo ($ok ? "  ok   " : "  FAIL ") . $label . "\n";
+    if (!$ok) {
+        $fails++;
+    }
+}
+
+function http(string $method, string $path, array|string|null $body = null, string $jar = 'a', array $headers = []): array
+{
+    $ch = curl_init(BASE . $path);
+    $cookie = sys_get_temp_dir() . "/slk_cookies_$jar.txt";
+    curl_setopt_array($ch, [
+        CURLOPT_CUSTOMREQUEST  => $method,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HEADER         => true,
+        CURLOPT_COOKIEJAR      => $cookie,
+        CURLOPT_COOKIEFILE     => $cookie,
+        CURLOPT_HTTPHEADER     => $headers,
+        CURLOPT_NOPROXY        => 'localhost',
+    ]);
+    if ($body !== null) {
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
+    }
+    $raw = (string) curl_exec($ch);
+    $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $hsize = curl_getinfo($ch, CURLINFO_HEADER_SIZE);
+    curl_close($ch);
+    $head = substr($raw, 0, $hsize);
+    preg_match('/^Location:\s*(.+)$/mi', $head, $m);
+    return ['status' => $status, 'body' => substr($raw, $hsize), 'location' => trim($m[1] ?? '')];
+}
+
+function csrf_from(string $html): string
+{
+    preg_match('/name="_csrf" value="([a-f0-9]+)"/', $html, $m);
+    return $m[1] ?? '';
+}
+
+function last_mail(string $to, string $contains = ''): ?array
+{
+    $files = glob(storage_path('mail/*.json'));
+    rsort($files);
+    foreach ($files as $f) {
+        $m = json_decode((string) file_get_contents($f), true);
+        if ($m['to'] === $to && ($contains === '' || str_contains($m['subject'] . $m['text'], $contains))) {
+            return $m;
+        }
+    }
+    return null;
+}
+
+// Fresh database and mail log
+foreach (['reactions', 'media', 'answers', 'send_questions', 'sends', 'jobs', 'inbound_log', 'login_tokens'] as $t) {
+    db()->exec("DELETE FROM $t");
+}
+db()->exec('DELETE FROM questions WHERE storyteller_id IS NOT NULL');
+db()->exec('DELETE FROM storytellers');
+db()->exec('DELETE FROM users');
+db()->exec('DELETE FROM accounts');
+array_map('unlink', glob(storage_path('mail/*.json')));
+array_map('unlink', glob(storage_path('logs/rl_*')));
+array_map('unlink', glob(sys_get_temp_dir() . '/slk_cookies_*'));
+
+echo "Public pages\n";
+$r = http('GET', '/');
+check($r['status'] === 200 && str_contains($r['body'], 'Life stories that deserve to be told.'), 'home page shows hero line');
+
+echo "Signup and magic link\n";
+$r = http('GET', '/signup');
+$csrf = csrf_from($r['body']);
+$r = http('POST', '/signup', ['_csrf' => $csrf, 'name' => 'Shawn Test', 'email' => 'shawn@example.com']);
+check($r['status'] === 200 && str_contains($r['body'], 'Check your email'), 'signup shows check-your-email');
+$mail = last_mail('shawn@example.com', 'sign-in');
+check($mail !== null, 'login email sent');
+preg_match('#http://localhost:8080(/auth/[a-f0-9]{64})#', $mail['text'] ?? '', $m);
+$r = http('GET', $m[1] ?? '/auth/x');
+check($r['status'] === 302 && str_ends_with($r['location'], '/storytellers/new'), 'magic link signs in and goes to storyteller setup');
+$r2 = http('GET', $m[1] ?? '/auth/x', null, 'other');
+check($r2['status'] === 403, 'magic link cannot be reused');
+$r = http('POST', '/signup', ['name' => 'x', 'email' => 'y@example.com']);
+check($r['status'] === 419, 'POST without CSRF token is rejected');
+
+echo "Storyteller setup\n";
+$r = http('GET', '/storytellers/new');
+$csrf = csrf_from($r['body']);
+$r = http('POST', '/storytellers', [
+    '_csrf' => $csrf, 'name' => 'Margaret Test', 'email' => 'mom@example.com', 'birth_year' => '1950',
+    'timezone' => 'America/Edmonton', 'send_hour' => '9', 'frequency' => 'daily',
+]);
+$stId = (int) basename($r['location']);
+check($r['status'] === 302 && $stId > 0, 'storyteller created');
+$st = one('SELECT * FROM storytellers WHERE id = ?', [$stId]);
+
+echo "Daily send\n";
+$r = http('GET', "/storytellers/$stId");
+$csrf = csrf_from($r['body']);
+$r = http('POST', "/storytellers/$stId/send-now", ['_csrf' => $csrf]);
+$mail = last_mail('mom@example.com', 'three questions');
+check($mail !== null, 'daily email sent to storyteller');
+$send = one('SELECT * FROM sends WHERE storyteller_id = ? ORDER BY id DESC LIMIT 1', [$stId]);
+check(($mail['opts']['reply_to'] ?? '') === $send['token'] . '@reply.slickify.com', 'reply-to carries the send token');
+$qs = Answers::sendQuestions((int) $send['id']);
+check(count($qs) === 3 && array_column($qs, 'category') === ['fact', 'story', 'view'], 'three questions: fact, story, view');
+check(count(array_unique(array_map(fn ($q) => $q['era'] === 'whole_life' ? $send['era'] : $q['era'], $qs))) === 1, 'all from the same era (or whole-life fallback)');
+
+echo "Inbound email reply\n";
+$png = base64_encode((string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='));
+$payload = [
+    'From' => 'mom@example.com', 'FromFull' => ['Email' => 'mom@example.com'],
+    'To' => $send['token'] . '@reply.slickify.com', 'OriginalRecipient' => $send['token'] . '@reply.slickify.com',
+    'TextBody' => "1. I was born in Regina in a snowstorm.\n\n3) I believe in being kind first.\n\nSent from my iPhone\n\nOn Mon, Dec 1, 2026 at 9:00 AM Slickify <stories@slickify.com> wrote:\n> 1. Where were you born?",
+    'StrippedTextReply' => '',
+    'Attachments' => [
+        ['Name' => 'house.png', 'ContentType' => 'image/png', 'Content' => $png],
+        ['Name' => 'memo.m4a', 'ContentType' => 'audio/mp4', 'Content' => base64_encode('fake-audio-bytes')],
+    ],
+];
+$r = http('POST', '/webhooks/postmark?key=wrong', json_encode($payload), 'hook', ['Content-Type: application/json']);
+check($r['status'] === 403, 'webhook rejects a wrong key');
+$r = http('POST', '/webhooks/postmark?key=testkey123', json_encode($payload), 'hook', ['Content-Type: application/json']);
+check($r['status'] === 200 && str_contains($r['body'], '"ok"'), 'webhook accepts the reply');
+$answers = all('SELECT a.*, sq.position FROM answers a JOIN send_questions sq ON sq.send_id = a.send_id AND sq.question_id = a.question_id WHERE a.send_id = ? AND a.channel = "email" AND a.text_raw <> "" ORDER BY a.id', [$send['id']]);
+$byPos = array_column($answers, null, 'position');
+check(isset($byPos[1]) && trim($byPos[1]['text_raw']) === 'I was born in Regina in a snowstorm.', 'answer 1 parsed and matched');
+check(isset($byPos[3]) && trim($byPos[3]['text_raw']) === 'I believe in being kind first.', 'answer 3 parsed, quoted history and phone footer removed');
+check((int) one("SELECT COUNT(*) c FROM media WHERE kind = 'image'")['c'] === 1, 'photo attachment saved');
+check((int) one("SELECT COUNT(*) c FROM answers WHERE channel = 'voice' AND transcript_status = 'pending'")['c'] === 1, 'audio attachment saved and queued for transcription');
+$r = http('POST', '/webhooks/postmark?key=testkey123', json_encode(['To' => 'nobody@reply.slickify.com', 'TextBody' => 'hi']), 'hook', ['Content-Type: application/json']);
+check($r['status'] === 200 && str_contains($r['body'], 'unknown_token'), 'unknown address is logged, not retried');
+
+echo "Storyteller answer page\n";
+$r = http('GET', '/a/' . $send['token'], null, 'mom');
+check($r['status'] === 200 && str_contains($r['body'], 'Hi Margaret'), 'answer page opens from the email link');
+check(substr_count($r['body'], 'Answered, thank you') === 2, 'already-answered questions are marked');
+$csrf = csrf_from($r['body']);
+$q2 = (int) $qs[2]['id'];
+$r = http('POST', '/a/' . $send['token'] . '/answer', ['_csrf' => $csrf, 'question_id' => (string) $q2, 'text' => 'We used to skate on the river every winter.'], 'mom');
+check($r['status'] === 302, 'typed web answer saved');
+$tmp = tempnam(sys_get_temp_dir(), 'aud');
+file_put_contents($tmp, "\x1A\x45\xDF\xA3" . str_repeat("\0", 200));
+$r = http('POST', '/a/' . $send['token'] . '/voice', ['_csrf' => $csrf, 'question_id' => (string) $q2, 'audio' => new CURLFile($tmp, 'audio/webm', 'recording.webm')], 'mom');
+check($r['status'] === 200 && str_contains($r['body'], '"ok":true'), 'voice recording uploaded');
+$r = http('POST', '/a/' . $send['token'] . '/answer', ['_csrf' => $csrf, 'question_id' => '999999', 'text' => 'x'], 'mom');
+check($r['status'] === 404, 'cannot answer a question that is not in this send');
+$r = http('POST', '/a/' . $send['token'] . '/more', ['_csrf' => $csrf], 'mom');
+check($r['status'] === 302 && preg_match('#/a/[a-f0-9]{32}$#', $r['location']) === 1 && !str_contains($r['location'], $send['token']), '"more questions" makes a new set');
+
+echo "Media access\n";
+$img = one("SELECT id FROM media WHERE kind = 'image'");
+check(http('GET', '/media/' . $img['id'])['status'] === 200, 'family can view the photo');
+check(http('GET', '/media/' . $img['id'], null, 'stranger')['status'] === 403, 'a stranger cannot');
+
+echo "Transcription queue\n";
+Jobs::run();
+check((int) one("SELECT COUNT(*) c FROM answers WHERE transcript_status = 'failed'")['c'] === 2, 'with no API key, audio is kept and marked without transcript');
+
+echo "Family feed\n";
+$r = http('GET', "/storytellers/$stId");
+check(str_contains($r['body'], 'snowstorm') && str_contains($r['body'], 'skate on the river'), 'feed shows email and web answers');
+check(str_contains($r['body'], '<audio') && str_contains($r['body'], '<img'), 'feed shows audio and photo');
+$csrf = csrf_from($r['body']);
+$aid = (int) $byPos[1]['id'];
+http('POST', "/answers/$aid/react", ['_csrf' => $csrf, 'kind' => 'heart']);
+http('POST', "/answers/$aid/react", ['_csrf' => $csrf, 'kind' => 'comment', 'body' => 'Which hospital?']);
+check((int) one('SELECT COUNT(*) c FROM reactions WHERE answer_id = ?', [$aid])['c'] === 2, 'heart and comment saved');
+http('POST', "/storytellers/$stId/questions", ['_csrf' => $csrf, 'text' => 'How did you and Dad really meet?', 'category' => 'story', 'era' => 'young_adult']);
+$fq = one("SELECT * FROM questions WHERE storyteller_id = ? AND type = 'family'", [$stId]);
+check($fq !== null, 'family question added');
+$pick = QuestionPicker::pick(one('SELECT * FROM storytellers WHERE id = ?', [$stId]), 'daily', 'young_adult');
+check(in_array((int) $fq['id'], array_map(fn ($q) => (int) $q['id'], $pick['questions']), true), 'family question goes first in its era');
+
+echo "Era rotation\n";
+db()->exec("DELETE FROM answers WHERE storyteller_id = $stId AND send_id <> {$send['id']}");
+$eras = [];
+$stRow = one('SELECT * FROM storytellers WHERE id = ?', [$stId]);
+for ($i = 0; $i < 12; $i++) {
+    q('UPDATE storytellers SET last_answer_at = ? WHERE id = ?', [now(), $stId]); // keep it out of gentle mode
+    DailySender::send(one('SELECT * FROM storytellers WHERE id = ?', [$stId]), 'daily');
+    $eras[] = one('SELECT era FROM sends WHERE storyteller_id = ? ORDER BY id DESC LIMIT 1', [$stId])['era'];
+}
+$repeat = false;
+for ($i = 1; $i < count($eras); $i++) {
+    if (in_array($eras[$i], array_slice($eras, max(0, $i - 3), min(3, $i)), true)) {
+        $repeat = true;
+    }
+}
+check(!$repeat, 'no era repeats within 3 sends: ' . implode(', ', $eras));
+$sent = all('SELECT sq.question_id FROM send_questions sq JOIN sends s ON s.id = sq.send_id WHERE s.storyteller_id = ?', [$stId]);
+check(count($sent) === count(array_unique(array_column($sent, 'question_id'))), 'no question sent twice');
+
+$last = one('SELECT * FROM sends WHERE storyteller_id = ? ORDER BY id DESC LIMIT 1', [$stId]);
+foreach (array_slice(Answers::sendQuestions((int) $last['id']), 0, 2) as $q) {
+    Answers::addText($stRow, (int) $q['id'], (int) $last['id'], 'web', 'answer');
+}
+DailySender::send(one('SELECT * FROM storytellers WHERE id = ?', [$stId]), 'daily');
+check(one('SELECT era FROM sends WHERE storyteller_id = ? ORDER BY id DESC LIMIT 1', [$stId])['era'] === $last['era'], '2+ answers keeps the same era next time');
+
+echo "Gentle mode and scheduling\n";
+q('UPDATE storytellers SET last_answer_at = ? WHERE id = ?', [gmdate('Y-m-d H:i:s', time() - 5 * 86400), $stId]);
+q('UPDATE sends SET sent_at = ? WHERE storyteller_id = ?', [gmdate('Y-m-d H:i:s', time() - 86400), $stId]);
+$id = DailySender::send(one('SELECT * FROM storytellers WHERE id = ?', [$stId]));
+check(one('SELECT kind FROM sends WHERE id = ?', [$id])['kind'] === 'gentle' && count(Answers::sendQuestions($id)) === 1, '3+ unanswered sends switches to one easy question');
+$s = one('SELECT * FROM storytellers WHERE id = ?', [$stId]);
+check(DailySender::isDue($s) === false, 'not due again today after sending');
+$s['last_sent_on'] = DailySender::localNow($s)->modify('-1 day')->format('Y-m-d');
+$s['send_hour'] = 0;
+check(DailySender::isDue($s) === true, 'due the next day after send hour');
+$s['frequency'] = 'weekly';
+check(DailySender::isDue($s) === false, 'weekly is not due after one day');
+
+echo "Stalled alert\n";
+q('UPDATE storytellers SET last_answer_at = ?, stalled_alert_at = NULL WHERE id = ?', [gmdate('Y-m-d H:i:s', time() - 15 * 86400), $stId]);
+DailySender::checkStalled(one('SELECT * FROM storytellers WHERE id = ?', [$stId]));
+check(last_mail('shawn@example.com', 'quiet for two weeks') !== null, 'owner told after two quiet weeks');
+array_map('unlink', glob(storage_path('mail/*.json')));
+DailySender::checkStalled(one('SELECT * FROM storytellers WHERE id = ?', [$stId]));
+check(last_mail('shawn@example.com', 'quiet') === null, 'only told once per quiet spell');
+
+echo "Weekly digest\n";
+q('UPDATE users SET last_digest_at = ?', [gmdate('Y-m-d H:i:s', time() - 8 * 86400)]);
+$n = Digest::runDue();
+$d = last_mail('shawn@example.com', 'this week');
+check($n === 1 && $d !== null && str_contains($d['html'], 'snowstorm'), 'digest sent with this week\'s stories');
+check(Digest::runDue() === 0, 'digest not sent twice in a week');
+
+echo "Book draft and export\n";
+$r = http('GET', "/storytellers/$stId/export");
+check($r['status'] === 200 && str_contains($r['body'], 'A life story, in their own words') && str_contains($r['body'], 'snowstorm'), 'book draft renders with chapters');
+$r = http('GET', "/storytellers/$stId/export?format=json");
+check($r['status'] === 200 && json_decode($r['body'], true)['storyteller']['name'] === 'Margaret Test', 'JSON export works');
+check(http('GET', "/storytellers/$stId/export", null, 'stranger')['status'] === 302, 'export needs sign-in');
+
+echo "Family invite\n";
+$r = http('GET', '/account');
+$csrf = csrf_from($r['body']);
+http('POST', '/account/invite', ['_csrf' => $csrf, 'name' => 'Josh', 'email' => 'josh@example.com']);
+check(last_mail('josh@example.com', 'invited you') !== null, 'invite email sent');
+$fam = one("SELECT * FROM users WHERE email = 'josh@example.com'");
+check($fam && $fam['role'] === 'family', 'family member added');
+
+echo "Reply parser edge cases\n";
+$q3 = [1 => ['text' => 'Where were you born?'], 2 => ['text' => 'Tell me about your first car.'], 3 => ['text' => 'What do you believe in?']];
+$p = ReplyParser::split("My first car was a blue Ford Pinto that never started in the cold.", $q3);
+check($p[0]['position'] === 2 && $p[0]['confidence'] < 1, 'unnumbered reply guessed by keywords, flagged as a guess');
+$p = ReplyParser::split("Q2: the Pinto\nQuestion 3 - kindness", $q3);
+check(count($p) === 2 && $p[0]['position'] === 2 && $p[1]['position'] === 3, '"Q2:" and "Question 3 -" formats');
+$p = ReplyParser::split("2\nIt was a Pinto.", $q3);
+check(count($p) === 1 && $p[0]['position'] === 2 && $p[0]['text'] === 'It was a Pinto.', 'bare number on its own line');
+check(ReplyParser::clean("Hello\n-- \nMom\nsig") === 'Hello', 'signature removed');
+
+echo $fails ? "\n$fails FAILED\n" : "\nAll checks passed\n";
+exit($fails ? 1 : 0);

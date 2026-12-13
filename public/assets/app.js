@@ -1,0 +1,86 @@
+(function () {
+  'use strict';
+
+  // Book draft: print button (inline handlers are blocked by the CSP).
+  document.querySelectorAll('.print-btn').forEach(function (b) {
+    b.addEventListener('click', function () { window.print(); });
+  });
+
+  // Voice answers: record in the browser, upload, the server transcribes.
+  var csrfMeta = document.querySelector('meta[name="csrf-token"]');
+  var csrf = csrfMeta ? csrfMeta.getAttribute('content') : '';
+
+  function pickMime() {
+    if (!window.MediaRecorder) return null;
+    var types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+    for (var i = 0; i < types.length; i++) {
+      if (MediaRecorder.isTypeSupported(types[i])) return types[i];
+    }
+    return '';
+  }
+
+  document.querySelectorAll('.recorder').forEach(function (box) {
+    var btn = box.querySelector('.record');
+    var status = box.querySelector('.rec-status');
+    var recorder = null, chunks = [], stream = null, started = 0, timer = null;
+    var mime = pickMime();
+
+    if (mime === null || !navigator.mediaDevices) {
+      btn.disabled = true;
+      status.textContent = 'Voice recording is not available in this browser. You can type your answer, or reply to the email.';
+      return;
+    }
+
+    function tick() {
+      var s = Math.floor((Date.now() - started) / 1000);
+      status.textContent = 'Recording... ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + '. Press the button again when you are done.';
+    }
+
+    function upload(blob) {
+      status.textContent = 'Saving your recording...';
+      var fd = new FormData();
+      fd.append('_csrf', csrf);
+      fd.append('question_id', box.dataset.question);
+      fd.append('audio', blob, 'recording');
+      fetch(box.dataset.url, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf } })
+        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
+        .then(function (res) {
+          if (res.ok) {
+            status.textContent = 'Saved. Thank you! You can record more, or pick another question.';
+            box.closest('.question').classList.add('done');
+          } else {
+            status.textContent = res.body.error || 'Something went wrong. Please try again.';
+          }
+        })
+        .catch(function () { status.textContent = 'The upload failed. Check your connection and try again.'; });
+    }
+
+    btn.addEventListener('click', function () {
+      if (recorder && recorder.state === 'recording') {
+        recorder.stop();
+        return;
+      }
+      navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
+        stream = s;
+        chunks = [];
+        recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+        recorder.ondataavailable = function (e) { if (e.data.size) chunks.push(e.data); };
+        recorder.onstop = function () {
+          clearInterval(timer);
+          stream.getTracks().forEach(function (t) { t.stop(); });
+          btn.classList.remove('recording');
+          btn.innerHTML = '&#9679; Record my answer';
+          upload(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
+        };
+        recorder.start(1000);
+        started = Date.now();
+        timer = setInterval(tick, 500);
+        tick();
+        btn.classList.add('recording');
+        btn.innerHTML = '&#9632; Stop and save';
+      }).catch(function () {
+        status.textContent = 'We could not use the microphone. Check that this page is allowed to use it.';
+      });
+    });
+  });
+})();

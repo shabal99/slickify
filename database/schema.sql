@@ -1,0 +1,159 @@
+-- Slickify schema (MySQL 8 / MariaDB 10.5+)
+SET NAMES utf8mb4;
+
+CREATE TABLE IF NOT EXISTS accounts (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(190) NOT NULL,
+  plan VARCHAR(32) NOT NULL DEFAULT 'free',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS users (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  account_id INT UNSIGNED NOT NULL,
+  email VARCHAR(190) NOT NULL,
+  name VARCHAR(190) NOT NULL DEFAULT '',
+  role ENUM('owner','family') NOT NULL DEFAULT 'family',
+  wants_digest TINYINT(1) NOT NULL DEFAULT 1,
+  last_digest_at DATETIME NULL,
+  last_login_at DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_users_email (email),
+  KEY ix_users_account (account_id),
+  CONSTRAINT fk_users_account FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS login_tokens (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  token_hash CHAR(64) NOT NULL,
+  expires_at DATETIME NOT NULL,
+  used_at DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_login_token (token_hash),
+  KEY ix_login_user (user_id, created_at),
+  CONSTRAINT fk_login_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS storytellers (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  account_id INT UNSIGNED NOT NULL,
+  name VARCHAR(190) NOT NULL,
+  email VARCHAR(190) NOT NULL,
+  birth_year SMALLINT UNSIGNED NOT NULL,
+  timezone VARCHAR(64) NOT NULL DEFAULT 'America/Edmonton',
+  send_hour TINYINT UNSIGNED NOT NULL DEFAULT 9,
+  frequency ENUM('daily','every_other_day','weekly') NOT NULL DEFAULT 'daily',
+  status ENUM('active','paused') NOT NULL DEFAULT 'active',
+  last_sent_on DATE NULL,
+  last_answer_at DATETIME NULL,
+  stalled_alert_at DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY ix_st_account (account_id),
+  KEY ix_st_email (email),
+  CONSTRAINT fk_st_account FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS questions (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  text VARCHAR(500) NOT NULL,
+  category ENUM('fact','story','view') NOT NULL,
+  era ENUM('early_childhood','childhood','teens','young_adult','building','middle','later','whole_life') NOT NULL,
+  type ENUM('library','age_prompt','family','followup') NOT NULL DEFAULT 'library',
+  min_age TINYINT UNSIGNED NULL,
+  easy TINYINT(1) NOT NULL DEFAULT 0,
+  storyteller_id INT UNSIGNED NULL,
+  submitted_by INT UNSIGNED NULL,
+  approved TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_q_text_st (text(190), storyteller_id),
+  KEY ix_q_pick (era, category, approved),
+  KEY ix_q_st (storyteller_id),
+  CONSTRAINT fk_q_st FOREIGN KEY (storyteller_id) REFERENCES storytellers(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS sends (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  storyteller_id INT UNSIGNED NOT NULL,
+  era VARCHAR(32) NOT NULL,
+  kind ENUM('daily','gentle','extra') NOT NULL DEFAULT 'daily',
+  token CHAR(32) NOT NULL,
+  emailed TINYINT(1) NOT NULL DEFAULT 1,
+  sent_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_send_token (token),
+  KEY ix_send_st (storyteller_id, sent_at),
+  CONSTRAINT fk_send_st FOREIGN KEY (storyteller_id) REFERENCES storytellers(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS send_questions (
+  send_id INT UNSIGNED NOT NULL,
+  question_id INT UNSIGNED NOT NULL,
+  position TINYINT UNSIGNED NOT NULL,
+  PRIMARY KEY (send_id, position),
+  KEY ix_sq_question (question_id),
+  CONSTRAINT fk_sq_send FOREIGN KEY (send_id) REFERENCES sends(id) ON DELETE CASCADE,
+  CONSTRAINT fk_sq_q FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS answers (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  storyteller_id INT UNSIGNED NOT NULL,
+  question_id INT UNSIGNED NULL,
+  send_id INT UNSIGNED NULL,
+  channel ENUM('email','web','voice') NOT NULL,
+  text_raw MEDIUMTEXT NULL,
+  audio_path VARCHAR(255) NULL,
+  transcript_status ENUM('none','pending','done','failed') NOT NULL DEFAULT 'none',
+  match_confidence DECIMAL(3,2) NOT NULL DEFAULT 1.00,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY ix_ans_st (storyteller_id, created_at),
+  KEY ix_ans_q (question_id),
+  CONSTRAINT fk_ans_st FOREIGN KEY (storyteller_id) REFERENCES storytellers(id) ON DELETE CASCADE,
+  CONSTRAINT fk_ans_q FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE SET NULL,
+  CONSTRAINT fk_ans_send FOREIGN KEY (send_id) REFERENCES sends(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS media (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  answer_id INT UNSIGNED NOT NULL,
+  kind ENUM('image','audio','other') NOT NULL,
+  path VARCHAR(255) NOT NULL,
+  mime VARCHAR(100) NOT NULL,
+  original_name VARCHAR(190) NOT NULL DEFAULT '',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY ix_media_answer (answer_id),
+  CONSTRAINT fk_media_answer FOREIGN KEY (answer_id) REFERENCES answers(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS reactions (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  answer_id INT UNSIGNED NOT NULL,
+  user_id INT UNSIGNED NOT NULL,
+  kind ENUM('heart','comment') NOT NULL,
+  body TEXT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY ix_react_answer (answer_id),
+  CONSTRAINT fk_react_answer FOREIGN KEY (answer_id) REFERENCES answers(id) ON DELETE CASCADE,
+  CONSTRAINT fk_react_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS jobs (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  type VARCHAR(50) NOT NULL,
+  payload TEXT NOT NULL,
+  status ENUM('pending','running','done','failed') NOT NULL DEFAULT 'pending',
+  attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  run_after DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_error TEXT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY ix_jobs_pick (status, run_after)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS inbound_log (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  to_address VARCHAR(255) NOT NULL DEFAULT '',
+  from_address VARCHAR(255) NOT NULL DEFAULT '',
+  status VARCHAR(32) NOT NULL,
+  note VARCHAR(255) NOT NULL DEFAULT '',
+  received_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

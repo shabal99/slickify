@@ -38,6 +38,14 @@
     });
   }
 
+  // Show a "working" message while the writing help runs, and stop double clicks.
+  document.querySelectorAll('form[data-busy]').forEach(function (f) {
+    f.addEventListener('submit', function () {
+      var b = f.querySelector('button');
+      if (b) { b.disabled = true; b.textContent = f.getAttribute('data-busy'); }
+    });
+  });
+
   // Ask before destructive actions.
   document.querySelectorAll('[data-confirm]').forEach(function (el) {
     el.addEventListener('click', function (e) {

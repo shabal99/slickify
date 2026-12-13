@@ -31,6 +31,10 @@ add_column('questions', 'source_answer_id', 'source_answer_id INT UNSIGNED NULL 
 add_column('answers', 'added_by', 'added_by INT UNSIGNED NULL AFTER era');
 add_column('answers', 'text_original', 'text_original MEDIUMTEXT NULL AFTER text_raw');
 add_column('answers', 'edited_at', 'edited_at DATETIME NULL AFTER text_original');
+add_column('answers', 'ai_polished', 'ai_polished MEDIUMTEXT NULL AFTER edited_at');
+add_column('answers', 'ai_enhanced', 'ai_enhanced MEDIUMTEXT NULL AFTER ai_polished');
+add_column('answers', 'ai_at', 'ai_at DATETIME NULL AFTER ai_enhanced');
+add_column('answers', 'version_used', "version_used ENUM('original','polished','enhanced','edited') NOT NULL DEFAULT 'original' AFTER ai_at");
 
 if ($accessIsNew) {
     // Existing family members keep seeing every storyteller in their account.

@@ -13,7 +13,7 @@ final class FollowUps
 
     public static function queue(int $answerId): void
     {
-        if (config('ai.followups', true) && (self::key() !== '' || getenv('SLICKIFY_FAKE_AI'))) {
+        if (config('ai.followups', true) && (Ai::key() !== '' || getenv('SLICKIFY_FAKE_AI'))) {
             Jobs::push('followups', ['answer_id' => $answerId], 60);
         }
     }
@@ -45,7 +45,7 @@ final class FollowUps
         $maxAge = Eras::age((int) $st['birth_year']);
         $added = 0;
         foreach ($items as $item) {
-            $text = trim(str_replace(['—', '–'], ', ', (string) ($item['text'] ?? '')));
+            $text = trim(preg_replace('/\s*[—–]\s*/u', ', ', (string) ($item['text'] ?? '')));
             if (mb_strlen($text) < 10 || mb_strlen($text) > 300 || in_array($text, $existing, true)) {
                 continue;
             }
@@ -90,40 +90,8 @@ final class FollowUps
         return ['system' => $system, 'user' => $user];
     }
 
-    private static function key(): string
-    {
-        return (string) config('transcription.openai_api_key', '');
-    }
-
-    /** Calls the model and returns decoded JSON. SLICKIFY_FAKE_AI (tests) returns canned JSON instead. */
     private static function ask(array $prompt): array
     {
-        if ($fake = getenv('SLICKIFY_FAKE_AI')) {
-            return json_decode($fake, true) ?: [];
-        }
-        $ch = curl_init('https://api.openai.com/v1/chat/completions');
-        curl_setopt_array($ch, [
-            CURLOPT_POST           => true,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT        => 60,
-            CURLOPT_HTTPHEADER     => ['Content-Type: application/json', 'Authorization: Bearer ' . self::key()],
-            CURLOPT_POSTFIELDS     => json_encode([
-                'model'           => (string) config('ai.model', 'gpt-5.6-luna'),
-                'response_format' => ['type' => 'json_object'],
-                'messages'        => [
-                    ['role' => 'system', 'content' => $prompt['system']],
-                    ['role' => 'user', 'content' => $prompt['user']],
-                ],
-            ]),
-        ]);
-        $body = (string) curl_exec($ch);
-        $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-        if ($status !== 200) {
-            $msg = "Follow-up generation failed (HTTP $status): " . substr($body, 0, 300);
-            throw $status >= 400 && $status < 500 && $status !== 429 ? new PermanentJobFailure($msg) : new RuntimeException($msg);
-        }
-        $content = json_decode($body, true)['choices'][0]['message']['content'] ?? '';
-        return json_decode((string) $content, true) ?: [];
+        return Ai::json($prompt['system'], $prompt['user']);
     }
 }

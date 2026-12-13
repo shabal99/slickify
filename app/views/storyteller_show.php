@@ -111,7 +111,7 @@ $catLabel = ['fact' => 'Fact', 'story' => 'Story', 'view' => 'View on life'];
           · <?= e(date('M j, Y', strtotime($a['created_at'] . ' UTC'))) ?>
           · <?= e(['email' => 'by email', 'web' => 'online', 'voice' => 'voice'][$a['channel']]) ?>
           <?php if ($a['added_by_name']): ?> · Added by <?= e(first_name($a['added_by_name'])) ?><?php endif; ?>
-          <?php if ($a['edited_at']): ?> · Edited<?php endif; ?>
+          <?php if (in_array($a['version_used'], ['polished', 'enhanced'], true)): ?> · Tidied with Slickify<?php elseif ($a['edited_at']): ?> · Edited<?php endif; ?>
         </p>
         <?php if ($a['question']): ?><h3><?= e($a['question']) ?></h3><?php endif; ?>
 
@@ -144,6 +144,7 @@ $catLabel = ['fact' => 'Fact', 'story' => 'Story', 'view' => 'View on life'];
         <?php if ($a['text_raw']): ?><div class="story-text"><?= nl2br(e($a['text_raw'])) ?></div><?php endif; ?>
 
         <?php if ($isSelf): ?>
+          <?= render_partial('story_help', ['a' => $a, 'base' => '/answers/' . $aid, 'edit' => '/answers/' . $aid . '/edit']) ?>
           <div class="story-actions">
             <?php if (!$a['added_by'] && $a['transcript_status'] !== 'pending'): ?><a href="/answers/<?= $aid ?>/edit">Edit</a><?php endif; ?>
             <form method="post" action="/answers/<?= $aid ?>/delete" class="inline"><?= csrf_field() ?><button class="link danger" data-confirm="Delete this story? This can't be undone.">Delete</button></form>

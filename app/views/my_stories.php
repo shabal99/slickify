@@ -9,12 +9,12 @@
 <?php endif; ?>
 
 <?php foreach ($answers as $a): $aid = (int) $a['id']; ?>
-  <article class="card answer">
+  <article class="card answer" id="answer-<?= $aid ?>">
     <p class="meta">
       <?= e($a['era'] ? Eras::label($a['era']) : 'Unsorted') ?>
       · <?= e(date('M j, Y', strtotime($a['created_at'] . ' UTC'))) ?>
       <?php if ($a['added_by_name']): ?> · Added by <?= e(first_name($a['added_by_name'])) ?><?php endif; ?>
-      <?php if ($a['edited_at']): ?> · Edited<?php endif; ?>
+      <?php if (in_array($a['version_used'], ['polished', 'enhanced'], true)): ?> · Tidied with Slickify<?php elseif ($a['edited_at']): ?> · Edited<?php endif; ?>
     </p>
     <?php if ($a['question']): ?><h3><?= e($a['question']) ?></h3><?php endif; ?>
     <?php foreach ($media[$aid] ?? [] as $m): ?>
@@ -26,6 +26,7 @@
     <?php endforeach; ?>
     <?php if ($a['transcript_status'] === 'pending'): ?><p class="muted">Turning your recording into text...</p><?php endif; ?>
     <?php if ($a['text_raw']): ?><div class="story-text"><?= nl2br(e($a['text_raw'])) ?></div><?php endif; ?>
+    <?= render_partial('story_help', ['a' => $a, 'base' => '/a/' . $navToken . '/stories/' . $aid, 'edit' => '/a/' . $navToken . '/stories/' . $aid . '/edit']) ?>
     <div class="story-actions">
       <?php if (!$a['added_by'] && $a['transcript_status'] !== 'pending'): ?>
         <a href="/a/<?= e($navToken) ?>/stories/<?= $aid ?>/edit">Edit</a>

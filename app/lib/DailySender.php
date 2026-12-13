@@ -127,10 +127,15 @@ final class DailySender
         foreach (array_values($questions) as $i => $qq) {
             $lines[] = ($i + 1) . '. ' . $qq['text'];
         }
+        $how = "Two ways to answer:\n"
+            . "1. Reply to this email." . ($gentle ? '' : " Start your answer with the question's number so we know which one it's for.") . "\n"
+            . "2. Answer online or record your voice: $link\n\n"
+            . "Want help writing it up? Open the link, go to My stories and choose 'Help me write this up'. "
+            . "You'll see a tidied version and a fuller version of your story, and you decide which to use.\n";
         $text = $gentle
-            ? "Hi $first,\n\nJust one today, and a sentence or two is plenty:\n\n{$questions[0]['text']}\n\nReply to this email with your answer, or answer online or by voice: $link\n"
-            : "Hi $first,\n\nPick one (or more) and reply to this email. Start your answer with the question's number so we know which one it's for.\n\n"
-              . implode("\n\n", $lines) . "\n\nPrefer to talk? Record your answer here: $link\n\nSomething else on your mind? Tell any story: $link/tell\n";
+            ? "Hi $first,\n\nJust one today, and a sentence or two is plenty:\n\n{$questions[0]['text']}\n\n$how"
+            : "Hi $first,\n\nPick one, or more if you're in the mood.\n\n" . implode("\n\n", $lines) . "\n\n$how"
+              . "\nSomething else on your mind? Tell any story: $link/tell\n";
 
         $text .= "\nFewer emails or a break? $link/pause\n";
         Mailer::send($st['email'], $subject, $html, $text, [

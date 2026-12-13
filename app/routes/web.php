@@ -459,7 +459,7 @@ return [
                 Answers::addImage($answerId, (int) $st['id'], (string) file_get_contents($photo['tmp_name']), $mime, (string) $photo['name']);
             }
         }
-        flash('Saved. Thank you!');
+        flash("Saved. Thank you! Want help writing it up? Open My stories and tap 'Help me write this up'.");
         redirect('/a/' . $token);
     }],
 
@@ -595,7 +595,7 @@ return [
         [, $st] = teller($token);
         require_teller_signin($st, $token);
         $a = own_answer($st, (int) $aid);
-        view('edit_story', ['title' => 'Edit your story', 'a' => $a, 'action' => "/a/$token/stories/{$a['id']}/edit", 'back' => "/a/$token/stories", 'navToken' => $token], 'layout_teller');
+        view('edit_story', ['title' => 'Edit your story', 'a' => prefill_version($a), 'action' => "/a/$token/stories/{$a['id']}/edit", 'back' => "/a/$token/stories", 'navToken' => $token], 'layout_teller');
     }],
 
     ['POST', '/a/(?<token>[a-f0-9]{32})/stories/(?<aid>\d+)/edit', function (string $token, string $aid) {
@@ -618,11 +618,44 @@ return [
         redirect('/a/' . $token . '/stories');
     }],
 
+    // "Help me write this up": a polished and a fuller version to choose from. Never applied automatically.
+    ['POST', '/a/(?<token>[a-f0-9]{32})/stories/(?<aid>\d+)/help', function (string $token, string $aid) {
+        [, $st] = teller($token);
+        require_teller_signin($st, $token);
+        story_help(own_answer($st, (int) $aid));
+        redirect('/a/' . $token . '/stories#answer-' . (int) $aid);
+    }],
+
+    ['POST', '/a/(?<token>[a-f0-9]{32})/stories/(?<aid>\d+)/use', function (string $token, string $aid) {
+        [, $st] = teller($token);
+        require_teller_signin($st, $token);
+        $a = one('SELECT * FROM answers WHERE id = ? AND storyteller_id = ? AND added_by IS NULL', [(int) $aid, $st['id']]);
+        if (!$a) {
+            abort(404);
+        }
+        flash(StoryHelper::choose($a, post('version')) ? use_message(post('version')) : 'Nothing changed.');
+        redirect('/a/' . $token . '/stories#answer-' . (int) $aid);
+    }],
+
     // The same for someone telling their own story from their account.
+    ['POST', '/answers/(?<id>\d+)/help', function (string $id) {
+        $user = require_user();
+        $a = self_answer($user, (int) $id);
+        story_help($a);
+        redirect('/storytellers/' . $a['storyteller_id'] . '#answer-' . $a['id']);
+    }],
+
+    ['POST', '/answers/(?<id>\d+)/use', function (string $id) {
+        $user = require_user();
+        $a = self_answer($user, (int) $id);
+        flash(StoryHelper::choose($a, post('version')) ? use_message(post('version')) : 'Nothing changed.');
+        redirect('/storytellers/' . $a['storyteller_id'] . '#answer-' . $a['id']);
+    }],
+
     ['GET', '/answers/(?<id>\d+)/edit', function (string $id) {
         $user = require_user();
         $a = self_answer($user, (int) $id);
-        view('edit_story', ['title' => 'Edit your story', 'a' => $a, 'action' => "/answers/{$a['id']}/edit", 'back' => '/storytellers/' . $a['storyteller_id']]);
+        view('edit_story', ['title' => 'Edit your story', 'a' => prefill_version($a), 'action' => "/answers/{$a['id']}/edit", 'back' => '/storytellers/' . $a['storyteller_id']]);
     }],
 
     ['POST', '/answers/(?<id>\d+)/edit', function (string $id) {
@@ -824,12 +857,61 @@ function self_answer(array $user, int $answerId): array
     return $a;
 }
 
+function story_help(array $a): void
+{
+    if ($a['transcript_status'] === 'pending' || trim((string) $a['text_raw']) === '') {
+        flash('There is nothing to tidy up yet.');
+        return;
+    }
+    if (!Ai::available()) {
+        flash('Writing help is not switched on yet.');
+        return;
+    }
+    if (rate_limited('help:' . $a['storyteller_id'], 40, 86400)) {
+        flash("That's a lot of help for one day. Please try again tomorrow.");
+        return;
+    }
+    $question = $a['question_id'] ? (one('SELECT text FROM questions WHERE id = ?', [$a['question_id']])['text'] ?? null) : $a['title'];
+    try {
+        StoryHelper::generate($a, $question);
+        flash('Here are two versions to look at. Nothing changes unless you choose one.');
+    } catch (Throwable $e) {
+        log_line('ai', 'story help failed answer=' . $a['id'] . ': ' . $e->getMessage());
+        flash("Sorry, the writing help isn't working right now. Please try again in a few minutes.");
+    }
+}
+
+function use_message(string $which): string
+{
+    return [
+        'polished' => 'Now using the tidied version. Your original is kept.',
+        'enhanced' => 'Now using the fuller version. Your original is kept.',
+        'original' => 'Back to your original words.',
+    ][$which] ?? 'Saved.';
+}
+
+/** On the edit page, start from a chosen version when asked (?from=polished|enhanced|original). */
+function prefill_version(array $a): array
+{
+    $from = $_GET['from'] ?? '';
+    $text = match ($from) {
+        'polished' => $a['ai_polished'],
+        'enhanced' => $a['ai_enhanced'],
+        'original' => $a['text_original'] ?? $a['text_raw'],
+        default    => null,
+    };
+    if ($text) {
+        $a['text_raw'] = $text;
+    }
+    return $a;
+}
+
 function save_story_edit(array $a): void
 {
     $text = mb_substr(post('text'), 0, 60000);
     $title = mb_substr(post('title'), 0, 190);
     q(
-        'UPDATE answers SET text_raw = ?, title = ?, text_original = COALESCE(text_original, ?), edited_at = ? WHERE id = ?',
+        "UPDATE answers SET text_raw = ?, title = ?, text_original = COALESCE(text_original, ?), edited_at = ?, version_used = 'edited' WHERE id = ?",
         [$text, $a['question_id'] ? $a['title'] : ($title !== '' ? $title : null), $a['text_raw'], now(), $a['id']]
     );
 }

@@ -519,6 +519,37 @@ check(str_contains(http('GET', $tm2[1], null, 'momphone2')['location'], '/a/'), 
 http('POST', '/storyteller-signin', ['_csrf' => csrf_from($r['body']), 'email' => 'nobody@example.com'], 'momphone2');
 check(count(glob(storage_path('mail/*.json'))) === 1, 'unknown emails get the same page and no email');
 
+echo "Writing help: tidied and fuller versions\n";
+$helpAid = Answers::addText($mom, null, null, 'web', "met him at the dance hall. 1965. he asked me twice, um, said no the first time", 1.0, ['title' => 'Meeting Dad', 'era' => 'young_adult']);
+$r = http('GET', '/a/' . $send['token'] . '/stories', null, 'mom');
+check(str_contains($r['body'], "/stories/$helpAid/help") && str_contains($r['body'], 'Help me write this up'), 'her stories offer writing help');
+$hcsrf = csrf_from($r['body']);
+http('POST', '/a/' . $send['token'] . "/stories/$helpAid/help", ['_csrf' => $hcsrf], 'mom');
+$h = one('SELECT * FROM answers WHERE id = ?', [$helpAid]);
+check($h['ai_polished'] === 'I met him at the dance hall in 1965. He asked me twice. I said no the first time.' && str_starts_with((string) $h['ai_enhanced'], 'I met him'), 'tidied and fuller versions are created on request');
+check($h['text_raw'] === "met him at the dance hall. 1965. he asked me twice, um, said no the first time" && $h['version_used'] === 'original', 'nothing changes until she chooses (never automatic)');
+check(!str_contains($h['ai_enhanced'], '—') && !str_contains($h['ai_enhanced'], ' ,'), 'em dashes are removed from AI text, cleanly');
+$r = http('GET', '/a/' . $send['token'] . '/stories', null, 'mom');
+check(str_contains($r['body'], 'Tidied') && str_contains($r['body'], 'Fuller') && str_contains($r['body'], 'Edit this first'), 'she sees both versions with Use and Edit options');
+http('POST', '/a/' . $send['token'] . "/stories/$helpAid/use", ['_csrf' => $hcsrf, 'version' => 'enhanced'], 'mom');
+$h = one('SELECT * FROM answers WHERE id = ?', [$helpAid]);
+check($h['text_raw'] === $h['ai_enhanced'] && $h['version_used'] === 'enhanced' && str_starts_with($h['text_original'], 'met him at the dance hall'), 'choosing the fuller version uses it and keeps her original');
+check(str_contains(http('GET', "/storytellers/$stId")['body'], 'Tidied with Slickify'), 'family can see a story was tidied with help');
+http('POST', '/a/' . $send['token'] . "/stories/$helpAid/use", ['_csrf' => $hcsrf, 'version' => 'original'], 'mom');
+check(one('SELECT text_raw FROM answers WHERE id = ?', [$helpAid])['text_raw'] === "met him at the dance hall. 1965. he asked me twice, um, said no the first time", 'she can switch back to her original words');
+check(str_contains(http('GET', '/a/' . $send['token'] . "/stories/$helpAid/edit?from=polished", null, 'mom')['body'], 'I met him at the dance hall in 1965.'), 'she can start editing from the tidied version');
+check(http('POST', '/a/' . $send['token'] . "/stories/$helpAid/use", ['_csrf' => $fcsrf, 'version' => 'enhanced'], 'fwd')['status'] === 403, 'a forwarded link cannot change her story with the AI versions');
+$ocsrf = csrf_from(http('GET', '/dashboard')['body']);
+check(http('POST', "/answers/$helpAid/use", ['_csrf' => $ocsrf, 'version' => 'enhanced'])['status'] === 403, 'the account owner cannot choose a version for her');
+$patHelp = Answers::addText($pat, null, null, 'web', 'first job hardware store. swept floors. 2 dollars an hour');
+$r = http('GET', '/storytellers/' . $pat['id'], null, 'self');
+http('POST', "/answers/$patHelp/help", ['_csrf' => csrf_from($r['body'])], 'self');
+check(one('SELECT ai_polished FROM answers WHERE id = ?', [$patHelp])['ai_polished'] !== null, 'telling your own story, writing help works from your account');
+array_map('unlink', glob(storage_path('mail/*.json')));
+DailySender::send(one('SELECT * FROM storytellers WHERE id = ?', [$stId]), 'daily');
+$dm2 = last_mail('mom@example.com', 'questions for today');
+check(str_contains($dm2['html'], 'Two ways to answer') && str_contains($dm2['html'], 'Help me write this up') && str_contains($dm2['text'], 'Help me write this up'), 'question emails explain replying, the link, and where to get writing help');
+
 echo "Reply parser edge cases\n";
 $q3 = [1 => ['text' => 'Where were you born?'], 2 => ['text' => 'Tell me about your first car.'], 3 => ['text' => 'What do you believe in?']];
 $p = ReplyParser::split("My first car was a blue Ford Pinto that never started in the cold.", $q3);

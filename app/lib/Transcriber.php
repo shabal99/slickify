@@ -25,8 +25,7 @@ final class Transcriber
             CURLOPT_HTTPHEADER     => ['Authorization: Bearer ' . $key],
             CURLOPT_POSTFIELDS     => [
                 'file'            => new CURLFile($file, $mime, basename($file)),
-                'model'           => (string) config('transcription.model', 'whisper-1'),
-                'response_format' => 'json',
+                'model'           => (string) config('transcription.model', 'gpt-transcribe'),
             ],
         ]);
         $body = (string) curl_exec($ch);

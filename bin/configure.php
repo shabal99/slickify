@@ -59,6 +59,10 @@ if (placeholder($config['postmark']['webhook_key'])) {
 
 echo "\nVoice transcription (optional, press Enter to skip)\n";
 $config['transcription']['openai_api_key'] = ask('  OpenAI API key', $config['transcription']['openai_api_key'], true);
+// whisper-1 and the gpt-4o transcribe models shut down on Feb 26, 2027.
+if (in_array($config['transcription']['model'] ?? '', ['', 'whisper-1', 'gpt-4o-transcribe', 'gpt-4o-mini-transcribe'], true)) {
+    $config['transcription']['model'] = 'gpt-transcribe';
+}
 
 $config['storage_path'] = $root . '/storage';
 

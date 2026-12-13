@@ -75,7 +75,7 @@ tests/e2e.php   end-to-end test (needs a local server and mail_driver = log)
 
 ## Voice transcription
 
-Put an OpenAI API key in `transcription.openai_api_key`. Recordings are queued and transcribed by the cron job (`whisper-1` by default; any model the audio transcriptions endpoint accepts works). The original audio is always kept.
+Put an OpenAI API key in `transcription.openai_api_key`. Recordings are queued and transcribed by the cron job (`gpt-transcribe` by default, about US$0.0045 per minute of audio; `whisper-1` shuts down on Feb 26, 2027). The original audio is always kept.
 
 ## Local development
 

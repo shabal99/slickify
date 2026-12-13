@@ -29,7 +29,7 @@ return [
     // Voice transcription (OpenAI audio API). Leave the key empty to store audio without transcripts.
     'transcription' => [
         'openai_api_key' => '',
-        'model'          => 'whisper-1',
+        'model'          => 'gpt-transcribe',
     ],
 
     // Outside the web root. Audio, photos and the dev mail log live here.

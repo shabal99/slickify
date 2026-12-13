@@ -10,6 +10,45 @@ return [
         view('home', ['title' => 'Life stories that deserve to be told']);
     }],
 
+    // Where the home-screen app opens: your dashboard, or a storyteller's latest questions.
+    ['GET', '/start', function () {
+        if (current_user()) {
+            redirect('/dashboard');
+        }
+        $stId = (int) ($_SESSION['storyteller_id'] ?? 0);
+        if (!$stId && !empty($_SESSION['last_send_token'])) {
+            $stId = (int) (one('SELECT storyteller_id FROM sends WHERE token = ?', [$_SESSION['last_send_token']])['storyteller_id'] ?? 0);
+        }
+        if ($stId && ($latest = one('SELECT token FROM sends WHERE storyteller_id = ? ORDER BY id DESC LIMIT 1', [$stId]))) {
+            redirect('/a/' . $latest['token']);
+        }
+        redirect('/login');
+    }],
+
+    // Storytellers have no password: they can ask for a sign-in link by email from the sign-in page.
+    ['POST', '/storyteller-signin', function () {
+        $email = mb_strtolower(post('email'));
+        if (rate_limited('teller-email:' . $email, 5, 3600) || rate_limited('teller-ip:' . ($_SERVER['REMOTE_ADDR'] ?? ''), 20, 3600)) {
+            abort(429, 'Too many sign-in emails requested. Please wait a while and try again.');
+        }
+        if (valid_email($email)) {
+            $st = one('SELECT * FROM storytellers WHERE email = ? ORDER BY id DESC LIMIT 1', [$email]);
+            $latest = $st ? one('SELECT token FROM sends WHERE storyteller_id = ? ORDER BY id DESC LIMIT 1', [$st['id']]) : null;
+            if ($latest) {
+                Auth::sendTellerLink($st, '/a/' . $latest['token']);
+            }
+        }
+        view('check_email', ['title' => 'Check your email', 'email' => $email]);
+    }],
+
+    ['GET', '/privacy', function () {
+        view('privacy', ['title' => 'Privacy policy', 'updated' => 'December 13, 2026']);
+    }],
+
+    ['GET', '/terms', function () {
+        view('terms', ['title' => 'Terms of use', 'updated' => 'December 13, 2026']);
+    }],
+
     ['GET', '/signup', function () {
         view('signup', ['title' => 'Start a life story']);
     }],
@@ -389,6 +428,7 @@ return [
 
     ['GET', '/a/(?<token>[a-f0-9]{32})', function (string $token) {
         $send = answer_send($token);
+        $_SESSION['last_send_token'] = $token;
         $st = one('SELECT * FROM storytellers WHERE id = ?', [$send['storyteller_id']]);
         $questions = Answers::sendQuestions((int) $send['id']);
         $answered = [];
@@ -473,6 +513,20 @@ return [
             'title' => 'My stories', 'st' => $st, 'answers' => $answers, 'media' => $media,
             'overall' => Coverage::overall($st), 'navToken' => $token,
         ], 'layout_teller');
+    }],
+
+    // Pause or fewer emails: open to anyone with the question link, on purpose. Stopping emails should be easy.
+    ['GET', '/a/(?<token>[a-f0-9]{32})/pause', function (string $token) {
+        [, $st] = teller($token);
+        view('pause', ['title' => 'Email settings', 'st' => $st, 'navToken' => $token], 'layout_teller');
+    }],
+
+    ['POST', '/a/(?<token>[a-f0-9]{32})/pause', function (string $token) {
+        [, $st] = teller($token);
+        $action = post('action');
+        $msg = change_delivery($st, $action, 'page');
+        flash($msg);
+        redirect('/a/' . $token . '/pause');
     }],
 
     // Storyteller sign-in: the link only ever goes to the storyteller's own email address.
@@ -821,6 +875,34 @@ function invite_family(int $accountId, string $name, string $email, string $intr
     }
     Auth::sendLoginEmail(one('SELECT * FROM users WHERE id = ?', [$id]), $intro);
     return "Invited $name. They'll get an email with a link to sign in.";
+}
+
+/** Pause, resume or slow down question emails. Owners hear about a pause so someone can check in. */
+function change_delivery(array $st, string $action, string $via): string
+{
+    $first = first_name($st['name']);
+    switch ($action) {
+        case 'weekly':
+        case 'every_other_day':
+            q("UPDATE storytellers SET frequency = ?, status = 'active' WHERE id = ?", [$action, $st['id']]);
+            return $action === 'weekly' ? 'Done. Questions will now come once a week.' : 'Done. Questions will now come every other day.';
+        case 'resume':
+            q("UPDATE storytellers SET status = 'active' WHERE id = ?", [$st['id']]);
+            return 'Welcome back. Your questions will start again.';
+        case 'pause':
+            if ($st['status'] !== 'paused') {
+                q("UPDATE storytellers SET status = 'paused' WHERE id = ?", [$st['id']]);
+                $owners = all("SELECT * FROM users WHERE account_id = ? AND role = 'owner' AND id <> ?", [$st['account_id'], (int) ($st['user_id'] ?? 0)]);
+                foreach ($owners as $owner) {
+                    $text = "$first paused their Slickify questions" . ($via === 'one-click' ? ' using the unsubscribe button in their email' : '') . ". "
+                        . "Their stories are safe. If it was a mistake, or they'd like fewer emails instead, you can change it in their settings: "
+                        . url('/storytellers/' . $st['id'] . '/settings');
+                    Mailer::send($owner['email'], "$first paused their questions", Mailer::layout('<p style="margin:0;">' . e($text) . '</p>'), $text, ['tag' => 'paused']);
+                }
+            }
+            return 'Your questions are paused. Your stories are safe.';
+    }
+    return 'Nothing changed.';
 }
 
 function hour_label(int $h): string

@@ -6,6 +6,38 @@
     b.addEventListener('click', function () { window.print(); });
   });
 
+  // Home-screen install: register the service worker, offer to install where the browser allows it.
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(function () {});
+  }
+  var card = document.querySelector('[data-install]');
+  var standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  var dismissed = false;
+  try { dismissed = localStorage.getItem('slk-install-dismissed') === '1'; } catch (e) {}
+  if (card && !standalone && !dismissed) {
+    var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var deferred = null;
+    if (isIOS) {
+      card.hidden = false;
+      card.querySelector('.install-ios').hidden = false;
+    }
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      deferred = e;
+      card.hidden = false;
+      card.querySelector('.install-android').hidden = false;
+    });
+    card.querySelector('[data-install-btn]').addEventListener('click', function () {
+      if (!deferred) return;
+      deferred.prompt();
+      deferred.userChoice.finally(function () { card.hidden = true; });
+    });
+    card.querySelector('[data-install-dismiss]').addEventListener('click', function () {
+      card.hidden = true;
+      try { localStorage.setItem('slk-install-dismissed', '1'); } catch (e) {}
+    });
+  }
+
   // Ask before destructive actions.
   document.querySelectorAll('[data-confirm]').forEach(function (el) {
     el.addEventListener('click', function (e) {

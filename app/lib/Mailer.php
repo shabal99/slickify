@@ -28,6 +28,9 @@ final class Mailer
         if (!empty($opts['tag'])) {
             $payload['Tag'] = $opts['tag'];
         }
+        if (!empty($opts['headers'])) {
+            $payload['Headers'] = array_map(fn ($k, $v) => ['Name' => $k, 'Value' => $v], array_keys($opts['headers']), $opts['headers']);
+        }
 
         $ch = curl_init('https://api.postmarkapp.com/email');
         curl_setopt_array($ch, [

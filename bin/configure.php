@@ -40,6 +40,7 @@ echo "\nSlickify setup. Press Enter to keep the value in brackets.\n\n";
 echo "Site\n";
 $config['app_url'] = rtrim(ask('  Site URL', $config['app_url']), '/');
 $config['debug'] = false;
+$config['contact_email'] = ask('  Contact email for privacy/terms pages', $config['contact_email'] ?? 'hello@slickify.com');
 
 echo "\nDatabase (from CyberPanel > Databases)\n";
 $config['db']['host'] = ask('  Host', $config['db']['host']);

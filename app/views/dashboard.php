@@ -7,6 +7,8 @@
   <p>No storytellers yet. The account owner can add one.</p>
 <?php endif; ?>
 
+<?= render_partial('install_card') ?>
+
 <div class="grid">
 <?php foreach ($storytellers as $st): ?>
   <a class="card teller-card" href="/storytellers/<?= (int) $st['id'] ?>">

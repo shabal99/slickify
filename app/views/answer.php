@@ -40,3 +40,5 @@ $catLabel = ['fact' => 'A quick one', 'story' => 'A story', 'view' => 'Your view
     <a class="btn secondary" href="/a/<?= e($send['token']) ?>/tell">Tell any story</a>
   </section>
 </div>
+
+<?= render_partial('install_card') ?>

@@ -10,6 +10,7 @@
     </fieldset>
     <label>Your name <input name="name" required maxlength="190" autocomplete="name"></label>
     <label>Your email <input name="email" type="email" required autocomplete="email"></label>
+    <p class="muted small">By continuing you agree to the <a href="/terms">terms</a> and <a href="/privacy">privacy policy</a>.</p>
     <button class="btn">Email me a sign-in link</button>
   </form>
   <p class="muted">Already started? <a href="/login">Sign in</a></p>

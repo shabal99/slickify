@@ -5,6 +5,9 @@ return [
     'app_url'  => 'https://slickify.com',   // no trailing slash
     'debug'    => false,
 
+    // Shown on the privacy and terms pages. Set up forwarding for it, or use an address you already read.
+    'contact_email' => 'hello@slickify.com',
+
     'db' => [
         'host' => '127.0.0.1',
         'name' => 'slickify',

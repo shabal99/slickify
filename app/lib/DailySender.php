@@ -120,7 +120,8 @@ final class DailySender
             'link'      => $link,
             'gentle'    => $gentle,
             'eraPhrase' => Eras::phrase($send['era']),
-        ]), 'Reply to this email to answer. Want fewer emails? Ask your family to change how often these arrive.');
+            'pauseLink' => $link . '/pause',
+        ]), '');
 
         $lines = [];
         foreach (array_values($questions) as $i => $qq) {
@@ -131,7 +132,15 @@ final class DailySender
             : "Hi $first,\n\nPick one (or more) and reply to this email. Start your answer with the question's number so we know which one it's for.\n\n"
               . implode("\n\n", $lines) . "\n\nPrefer to talk? Record your answer here: $link\n\nSomething else on your mind? Tell any story: $link/tell\n";
 
-        Mailer::send($st['email'], $subject, $html, $text, ['reply_to' => self::replyAddress($send), 'tag' => 'daily']);
+        $text .= "\nFewer emails or a break? $link/pause\n";
+        Mailer::send($st['email'], $subject, $html, $text, [
+            'reply_to' => self::replyAddress($send),
+            'tag'      => 'daily',
+            'headers'  => [
+                'List-Unsubscribe'      => '<' . url('/u/' . $send['token']) . '>',
+                'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click',
+            ],
+        ]);
     }
 
     /** Two weeks of silence: tell the family once, so someone can nudge in person. */

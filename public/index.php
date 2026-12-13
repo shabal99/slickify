@@ -17,6 +17,21 @@ header('Permissions-Policy: microphone=(self), camera=(), geolocation=()');
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $path = '/' . trim((string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH), '/');
 
+// One-click unsubscribe from mail apps (RFC 8058): no session or CSRF; the secret token is the authority.
+if (preg_match('#^/u/([a-f0-9]{32})$#', $path, $um)) {
+    $send = one('SELECT * FROM sends WHERE token = ?', [$um[1]]);
+    if (!$send) {
+        http_response_code(404);
+        exit;
+    }
+    if ($method === 'POST') {
+        require_once ROOT . '/app/routes/web.php';
+        change_delivery(one('SELECT * FROM storytellers WHERE id = ?', [$send['storyteller_id']]), 'pause', 'one-click');
+        exit('Paused');
+    }
+    redirect('/a/' . $um[1] . '/pause');
+}
+
 // Webhooks: no session, no CSRF, authenticated by a shared key.
 if ($path === '/webhooks/postmark') {
     require ROOT . '/app/routes/webhooks.php';

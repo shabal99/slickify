@@ -19,6 +19,9 @@ This is the Phase 1 MVP from the product spec: plain PHP 8.1+ and MySQL/MariaDB,
 - **Who can do what:** the storyteller can view everything, edit or delete what they wrote (the first version is kept), and invite or remove family from their own Family page. Family can read, react, comment, suggest questions and add stories on the storyteller's behalf, credited to them. Nobody else can change the storyteller's words. The account owner manages the schedule and settings, and sets who sees whose stories (Account > Who sees whose stories; everyone sees everyone by default). People a storyteller invites see only that storyteller, and a storyteller can remove anyone from their own stories.
 - **Family feed:** stories with audio and photos, hearts, comments, coverage by chapter, and a form to suggest questions.
 - **Weekly digest:** the best stories of the week to the owner and family. Nothing is sent in a quiet week.
+- **Pause and fewer emails:** every question email links to a page to switch to weekly, every other day, or pause (owners are told about a pause). Mail apps get one-click unsubscribe headers that pause questions.
+- **Home screen:** a web app manifest, icons and service worker make Slickify installable from the browser on Android and iPhone. `/start` opens the dashboard, or a storyteller's latest questions.
+- **Privacy and terms:** plain-language drafts at `/privacy` and `/terms`. Have them reviewed before charging customers. Set `contact_email` in config.
 - **Book draft and export:** a print-ready page (6 x 9 in, a chapter per era) to print or save as PDF, plus a full JSON export.
 
 ## Layout

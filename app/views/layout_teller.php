@@ -19,7 +19,9 @@ $nav = $navToken ? [
 <title><?= e($title ?? 'Slickify') ?> · Slickify</title>
 <link rel="manifest" href="/manifest.json">
 <meta name="theme-color" content="#7a3e2b">
-<link rel="icon" type="image/png" href="/assets/icons/favicon-32.png">
+<link rel="icon" type="image/svg+xml" href="/assets/icons/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/icons/favicon-32.png">
+<link rel="preload" href="/assets/fonts/fraunces-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Slickify">
@@ -28,7 +30,7 @@ $nav = $navToken ? [
 <body class="teller">
 <header class="site-header">
   <div class="wrap header-row">
-    <span class="logo">Slickify</span>
+    <?= render_partial('logo') ?>
     <?php if ($me): ?><nav><a href="/dashboard">Dashboard</a></nav><?php endif; ?>
   </div>
 </header>

@@ -1,7 +1,7 @@
 // Slickify service worker: makes the site installable and loads the app shell quickly.
 // Pages are always fetched fresh (they hold private stories); only static assets are cached.
-const CACHE = 'slickify-v1';
-const SHELL = ['/offline.html', '/assets/app.css', '/assets/app.js', '/assets/icons/icon-192.png'];
+const CACHE = 'slickify-v2';
+const SHELL = ['/offline.html', '/assets/app.css', '/assets/app.js', '/assets/icons/icon-192.png', '/assets/fonts/fraunces-latin-600-normal.woff2'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

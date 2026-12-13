@@ -1,3 +1,10 @@
+@font-face {
+  font-family: "Fraunces";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/assets/fonts/fraunces-latin-600-normal.woff2") format("woff2");
+}
 :root {
   --ink: #2b2522;
   --muted: #7d716a;
@@ -26,7 +33,12 @@ small, .muted { color: var(--muted); }
 
 .site-header { background: var(--card); border-bottom: 1px solid var(--line); margin-bottom: 28px; }
 .header-row { display: flex; align-items: center; justify-content: space-between; height: 64px; }
-.logo { font-family: var(--serif); font-weight: bold; font-size: 1.45rem; color: var(--accent); text-decoration: none; }
+.logo { display: inline-flex; flex-direction: column; align-items: flex-start; text-decoration: none; margin-top: 4px; }
+.logo-bubble { display: inline-flex; align-items: center; gap: 2px; padding: 6px 12px 7px; border-radius: 12px; background: var(--accent); }
+.logo-word { font-family: "Fraunces", Georgia, serif; font-weight: 600; font-size: 20px; line-height: 1.1; color: #f6f1ea; }
+.logo-q { width: 11px; height: 11px; margin-top: -8px; fill: #f0c9b5; }
+.logo-tail { display: block; width: 16px; height: 11px; margin: -1px 0 0 14px; fill: var(--accent); }
+a.logo:hover .logo-bubble, a.logo:focus-visible .logo-bubble { filter: brightness(1.1); }
 nav { display: flex; gap: 18px; align-items: center; }
 nav a { text-decoration: none; color: var(--ink); }
 .site-footer { color: var(--muted); font-size: .85rem; padding-top: 40px; padding-bottom: 40px; }

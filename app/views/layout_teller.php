@@ -25,7 +25,7 @@ $nav = $navToken ? [
 <link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Slickify">
-<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="<?= e(asset('assets/app.css')) ?>">
 </head>
 <body class="teller">
 <header class="site-header">
@@ -46,6 +46,6 @@ $nav = $navToken ? [
   <?= $content ?>
   <p class="muted small teller-foot"><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
 </main>
-<script src="/assets/app.js"></script>
+<script src="<?= e(asset('assets/app.js')) ?>"></script>
 </body>
 </html>

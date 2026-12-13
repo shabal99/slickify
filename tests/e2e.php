@@ -504,7 +504,7 @@ check(one('SELECT status FROM storytellers WHERE id = ?', [$stId])['status'] ===
 check(http('POST', '/u/' . str_repeat('0', 32), 'x', 'mailapp')['status'] === 404, 'unknown unsubscribe token does nothing');
 $man = json_decode(http('GET', '/manifest.json', null, 'anon')['body'], true);
 check(($man['start_url'] ?? '') === '/start' && count($man['icons'] ?? []) === 3, 'web app manifest with icons');
-check(str_contains(http('GET', '/sw.js', null, 'anon')['body'], 'slickify-v2') && http('GET', '/offline.html', null, 'anon')['status'] === 200, 'service worker and offline page');
+check(str_contains(http('GET', '/sw.js', null, 'anon')['body'], 'slickify-v3') && http('GET', '/offline.html', null, 'anon')['status'] === 200, 'service worker and offline page');
 check(str_contains(http('GET', '/dashboard')['body'], 'rel="manifest"') && str_contains(http('GET', '/dashboard')['body'], 'data-install'), 'pages link the manifest and offer installing');
 check(str_ends_with(http('GET', '/start')['location'], '/dashboard'), 'home-screen app opens the dashboard for account holders');
 http('GET', "/a/$ptok", null, 'momphone');

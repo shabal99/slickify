@@ -1,6 +1,6 @@
 // Slickify service worker: makes the site installable and loads the app shell quickly.
 // Pages are always fetched fresh (they hold private stories); only static assets are cached.
-const CACHE = 'slickify-v2';
+const CACHE = 'slickify-v3';
 const SHELL = ['/offline.html', '/assets/app.css', '/assets/app.js', '/assets/icons/icon-192.png', '/assets/fonts/fraunces-latin-600-normal.woff2'];
 
 self.addEventListener('install', (e) => {
@@ -23,10 +23,11 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (req.url.includes('/assets/')) {
-    e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+    // Network first, so an update is never hidden behind an old copy; the cache only helps offline.
+    e.respondWith(fetch(req).then((res) => {
       const copy = res.clone();
       caches.open(CACHE).then((c) => c.put(req, copy));
       return res;
-    })));
+    }).catch(() => caches.match(req, { ignoreSearch: true })));
   }
 });

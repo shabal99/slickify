@@ -61,6 +61,13 @@ function url(string $path = ''): string
     return rtrim((string) config('app_url'), '/') . '/' . ltrim($path, '/');
 }
 
+/** URL for a file in public/ with its modification time attached, so browsers and the offline cache pick up changes. */
+function asset(string $path): string
+{
+    $file = ROOT . '/public/' . ltrim($path, '/');
+    return '/' . ltrim($path, '/') . (is_file($file) ? '?v=' . filemtime($file) : '');
+}
+
 function storage_path(string $sub = ''): string
 {
     return rtrim((string) config('storage_path'), '/') . ($sub !== '' ? '/' . ltrim($sub, '/') : '');

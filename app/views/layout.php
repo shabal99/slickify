@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Slickify">
-<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="<?= e(asset('assets/app.css')) ?>">
 </head>
 <body>
 <header class="site-header">
@@ -40,6 +40,6 @@
   <p>Slickify · Life stories that deserve to be told. Your stories belong to your family: export them any time.</p>
   <p><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · © <?= gmdate('Y') ?> BitWide Inc.</p>
 </footer>
-<script src="/assets/app.js"></script>
+<script src="<?= e(asset('assets/app.js')) ?>"></script>
 </body>
 </html>

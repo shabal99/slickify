@@ -4,6 +4,16 @@
 declare(strict_types=1);
 require __DIR__ . '/../app/bootstrap.php';
 
+// Encryption key: create one if config.php doesn't have it yet.
+if (empty($GLOBALS['config']['encryption_key'])) {
+    $GLOBALS['config']['encryption_key'] = base64_encode(random_bytes(32));
+    $cfgFile = ROOT . '/config.php';
+    file_put_contents($cfgFile, "<?php\n// Written by bin/setup.php. Keep this file out of backups and never commit it.\nreturn " . var_export($GLOBALS['config'], true) . ";\n");
+    echo "\n  ENCRYPTION KEY (new): " . $GLOBALS['config']['encryption_key'] . "\n"
+        . "  Save this in your password manager now. Stories are encrypted with it,\n"
+        . "  and without it they cannot be recovered. It is stored in config.php.\n\n";
+}
+
 $accessIsNew = !one("SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'storyteller_access'");
 $schema = (string) file_get_contents(ROOT . '/database/schema.sql');
 foreach (array_filter(array_map('trim', explode(';', $schema))) as $stmt) {
@@ -44,6 +54,64 @@ if ($accessIsNew) {
 }
 
 echo "Schema OK\n";
+
+// Encrypt anything still stored as plain text (stories written before encryption, comments, photos, audio).
+$enc = 0;
+foreach (q("SELECT id, title, text_raw, text_original, ai_polished, ai_enhanced FROM answers")->fetchAll() as $row) {
+    $sets = [];
+    $vals = [];
+    foreach (['title', 'text_raw', 'text_original', 'ai_polished', 'ai_enhanced'] as $f) {
+        if ($row[$f] !== null && $row[$f] !== '' && !str_starts_with($row[$f], Crypto::PREFIX)) {
+            $sets[] = "$f = ?";
+            $vals[] = Crypto::enc($row[$f]);
+        }
+    }
+    if ($sets) {
+        q('UPDATE answers SET ' . implode(', ', $sets) . ' WHERE id = ?', [...$vals, $row['id']]);
+        $enc++;
+    }
+}
+foreach (q("SELECT id, body FROM reactions WHERE body IS NOT NULL AND body <> ''")->fetchAll() as $row) {
+    if (!str_starts_with($row['body'], Crypto::PREFIX)) {
+        q('UPDATE reactions SET body = ? WHERE id = ?', [Crypto::enc($row['body']), $row['id']]);
+        $enc++;
+    }
+}
+$files = 0;
+$paths = array_merge(
+    array_column(q("SELECT path FROM media")->fetchAll(), 'path'),
+    array_column(q("SELECT audio_path AS path FROM answers WHERE audio_path IS NOT NULL")->fetchAll(), 'path')
+);
+foreach ($paths as $rel) {
+    $f = storage_path($rel);
+    if (is_file($f) && !Crypto::isEncryptedFile($f)) {
+        file_put_contents($f, Crypto::encBytes((string) file_get_contents($f)));
+        $files++;
+    }
+}
+if ($enc || $files) {
+    echo "Encrypted $enc stories/comments and $files files\n";
+}
+
+// Questions reworded so they don't ask for answers banks use as security questions.
+foreach ([
+    'Where were you born, and what do you know about the day you arrived?'
+        => 'What do you know about the day you arrived in the world? Who told you the story?',
+    'What were your parents\' full names, and where did they come from?'
+        => 'Tell me about your parents. Where did they come from, and what were they like?',
+    'Did you have any pets when you were little? What were their names?'
+        => 'Did you have any pets when you were little? What were they like?',
+    'What was the name of your first school, and how did you get there each day?'
+        => 'What was your first school like, and how did you get there each day?',
+    'What was your first car?'
+        => 'Tell me about your first car. What did it mean to you?',
+    'If you have children, what are their names and the years they were born?'
+        => 'If you have children, what was each of them like as a baby?',
+    'What is your full name, and is there a story behind it?'
+        => 'Is there a story behind your name?',
+] as $old => $new) {
+    q('UPDATE questions SET text = ? WHERE text = ? AND storyteller_id IS NULL', [$new, $old]);
+}
 
 function add_question(string $text, string $category, string $era, string $type = 'library', ?int $minAge = null): bool
 {

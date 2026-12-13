@@ -32,7 +32,7 @@
   <p>We use a small number of service providers to run Slickify. They only receive what they need to do their job:</p>
   <ul>
     <li><strong>Postmark</strong> sends and receives our emails, including the replies storytellers send.</li>
-    <li><strong>OpenAI</strong> transcribes voice recordings and suggests follow-up questions from the text of stories.</li>
+    <li><strong>OpenAI</strong> transcribes voice recordings, suggests follow-up questions, and writes tidied versions of a story when the storyteller asks for help. Details a storyteller protects are never sent. OpenAI does not use what we send through its API to train its models.</li>
     <li><strong>Our hosting provider</strong> runs the servers where your stories are stored.</li>
     <li>If you order a printed book in the future, our printing partner will receive the book file and shipping address.</li>
   </ul>
@@ -54,7 +54,7 @@
   </ul>
 
   <h2>Security</h2>
-  <p>Connections are encrypted, sign-in links work once and expire quickly, and recordings and photos are stored where only signed-in family can reach them. No system is perfect, and if something goes wrong that affects your information, we'll tell you.</p>
+  <p>Connections are encrypted, and sign-in links work once and expire quickly. Stories, comments, recordings and photos are encrypted when stored, with a key kept apart from the database and its backups. Storytellers can also protect single details, like a maiden name, so that only they (or only they and family) can see them. No system is perfect, and if something goes wrong that affects your information, we'll tell you. <a href="/safety">Is my story safe?</a> explains more.</p>
 
   <h2>Children</h2>
   <p>Accounts are for adults. Stories may mention children in the family, and only the people given access can see them.</p>

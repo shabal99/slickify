@@ -161,6 +161,18 @@ CREATE TABLE IF NOT EXISTS jobs (
   KEY ix_jobs_pick (status, run_after)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS protected_details (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  answer_id INT UNSIGNED NOT NULL,
+  storyteller_id INT UNSIGNED NOT NULL,
+  value TEXT NOT NULL,
+  visibility ENUM('only_me','family') NOT NULL DEFAULT 'only_me',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY ix_pd_answer (answer_id),
+  CONSTRAINT fk_pd_answer FOREIGN KEY (answer_id) REFERENCES answers(id) ON DELETE CASCADE,
+  CONSTRAINT fk_pd_st FOREIGN KEY (storyteller_id) REFERENCES storytellers(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS storyteller_tokens (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   storyteller_id INT UNSIGNED NOT NULL,

@@ -15,16 +15,17 @@ final class Answers
     /** $extra: title and era, for stories told without a question. */
     public static function addText(array $st, ?int $questionId, ?int $sendId, string $channel, string $text, float $confidence = 1.0, array $extra = []): int
     {
-        $id = insert('answers', $extra + [
+        $id = insert('answers', encrypt_story_fields($extra) + [
             'storyteller_id'   => $st['id'],
             'question_id'      => $questionId,
             'send_id'          => $sendId,
             'channel'          => $channel,
-            'text_raw'         => $text,
+            'text_raw'         => enc($text),
             'match_confidence' => $confidence,
         ]);
         self::touch($st);
         if (mb_strlen(trim($text)) > 0) {
+            Protect::autoMask($id);
             FollowUps::queue($id);
         }
         return $id;
@@ -39,7 +40,7 @@ final class Answers
             throw new InvalidArgumentException('Unsupported audio type: ' . $mime);
         }
         $path = self::store((int) $st['id'], $bytes, $ext);
-        $id = insert('answers', $extra + [
+        $id = insert('answers', encrypt_story_fields($extra) + [
             'storyteller_id'    => $st['id'],
             'question_id'       => $questionId,
             'send_id'           => $sendId,
@@ -85,7 +86,7 @@ final class Answers
             mkdir($dir, 0750, true);
         }
         $rel = 'uploads/' . $stId . '/' . random_token(12) . '.' . $ext;
-        file_put_contents(storage_path($rel), $bytes);
+        file_put_contents(storage_path($rel), Crypto::encBytes($bytes));
         return $rel;
     }
 

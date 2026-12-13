@@ -23,7 +23,7 @@
         <?php if ($a['question']): ?><h3><?= e($a['question']) ?></h3><?php endif; ?>
         <?php if ($a['added_by_name']): ?><p class="credit">As remembered by <?= e(first_name($a['added_by_name'])) ?></p><?php endif; ?>
         <?php foreach (preg_split("/\n\s*\n/", trim((string) $a['text_raw'])) as $para): ?>
-          <p><?= nl2br(e(trim($para))) ?></p>
+          <p><?= Protect::html(trim($para), 'family') ?></p>
         <?php endforeach; ?>
       </article>
     <?php endforeach; ?>

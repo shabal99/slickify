@@ -5,14 +5,14 @@
 return [
     'early_childhood' => [
         'fact' => [
-            'Where were you born, and what do you know about the day you arrived?',
-            'What were your parents\' full names, and where did they come from?',
+            'What do you know about the day you arrived in the world? Who told you the story?',
+            'Tell me about your parents. Where did they come from, and what were they like?',
             'What is your very earliest memory?',
             'Describe the first home you remember, room by room if you can.',
             'Who lived in your house when you were small?',
             'What was your favourite toy, and what happened to it?',
             'What did you call your grandparents?',
-            'Did you have any pets when you were little? What were their names?',
+            'Did you have any pets when you were little? What were they like?',
         ],
         'story' => [
             'Tell me about a time you got lost or scared as a small child.',
@@ -32,7 +32,7 @@ return [
 
     'childhood' => [
         'fact' => [
-            'What was the name of your first school, and how did you get there each day?',
+            'What was your first school like, and how did you get there each day?',
             'Who was your best friend in elementary school?',
             'What did your parents do for work while you were growing up?',
             'What did a typical Saturday look like when you were around 10?',
@@ -94,7 +94,7 @@ return [
         'fact' => [
             'When did you leave home for the first time, and where did you go?',
             'What was your first place of your own like?',
-            'What was your first car?',
+            'Tell me about your first car. What did it mean to you?',
             'What did things cost back then? Rent, groceries, a movie ticket.',
             'Did you go to college, university or a trade school? What did you study?',
             'Which jobs did you have in your twenties?',
@@ -121,7 +121,7 @@ return [
     'building' => [
         'fact' => [
             'Where were you living and working in your thirties?',
-            'If you have children, what are their names and the years they were born?',
+            'If you have children, what was each of them like as a baby?',
             'What did a normal weekday look like for you in your thirties?',
             'What car did you drive in your thirties and forties?',
             'Who were your closest friends during these years?',
@@ -195,7 +195,7 @@ return [
             'What jobs have you had over your life?',
             'Which family heirlooms, recipes or traditions came down to you?',
             'Which book, film or song has stayed with you the longest?',
-            'What is your full name, and is there a story behind it?',
+            'Is there a story behind your name?',
             'Which inventions or changes surprised you most in your lifetime?',
         ],
         'story' => [

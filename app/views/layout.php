@@ -38,7 +38,7 @@
 </main>
 <footer class="site-footer wrap">
   <p>Slickify · Life stories that deserve to be told. Your stories belong to your family: export them any time.</p>
-  <p><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · © <?= gmdate('Y') ?> BitWide Inc.</p>
+  <p><a href="/safety">Is my story safe?</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · © <?= gmdate('Y') ?> BitWide Inc.</p>
 </footer>
 <script src="<?= e(asset('assets/app.js')) ?>"></script>
 </body>

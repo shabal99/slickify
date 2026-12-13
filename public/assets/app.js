@@ -133,3 +133,21 @@
     });
   });
 })();
+
+// Protect a detail: highlighting words in the story fills in the box.
+(function () {
+  'use strict';
+  var src = document.querySelector('[data-protect-source]');
+  var input = document.getElementById('protect-words');
+  if (!src || !input) return;
+  function grab() {
+    var sel = window.getSelection();
+    if (!sel || sel.isCollapsed) return;
+    if (!src.contains(sel.anchorNode) || !src.contains(sel.focusNode)) return;
+    var text = sel.toString().trim();
+    if (text) input.value = text;
+  }
+  src.addEventListener('mouseup', grab);
+  src.addEventListener('touchend', function () { setTimeout(grab, 50); });
+  document.addEventListener('selectionchange', function () { if (document.activeElement !== input) grab(); });
+})();

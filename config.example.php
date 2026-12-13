@@ -41,6 +41,11 @@ return [
         'followups' => true,
     ],
 
+    // Encrypts stories, comments, protected details, recordings and photos. bin/configure.php creates it.
+    // Keep a copy in your password manager. Without it the stories cannot be read, by anyone.
+    // Keep config.php out of database backups, so a stolen backup is useless on its own.
+    'encryption_key' => '',
+
     // Outside the web root. Audio, photos and the dev mail log live here.
     'storage_path' => __DIR__ . '/storage',
 

@@ -141,12 +141,13 @@ $catLabel = ['fact' => 'Fact', 'story' => 'Story', 'view' => 'View on life'];
         <?php elseif ($a['transcript_status'] === 'failed' && !$a['text_raw']): ?>
           <p class="muted">The recording is saved. A written version isn't available yet.</p>
         <?php endif; ?>
-        <?php if ($a['text_raw']): ?><div class="story-text"><?= nl2br(e($a['text_raw'])) ?></div><?php endif; ?>
+        <?php if ($a['text_raw']): ?><div class="story-text"><?= Protect::html($a['text_raw'], $isSelf ? 'teller' : 'family') ?></div><?php endif; ?>
 
         <?php if ($isSelf): ?>
           <?= render_partial('story_help', ['a' => $a, 'base' => '/answers/' . $aid, 'edit' => '/answers/' . $aid . '/edit']) ?>
           <div class="story-actions">
             <?php if (!$a['added_by'] && $a['transcript_status'] !== 'pending'): ?><a href="/answers/<?= $aid ?>/edit">Edit</a><?php endif; ?>
+            <a href="/answers/<?= $aid ?>/protect">Protect a detail</a>
             <form method="post" action="/answers/<?= $aid ?>/delete" class="inline"><?= csrf_field() ?><button class="link danger" data-confirm="Delete this story? This can't be undone.">Delete</button></form>
           </div>
         <?php endif; ?>

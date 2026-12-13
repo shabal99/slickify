@@ -44,7 +44,7 @@ $nav = $navToken ? [
   <?php endif; ?>
   <?php if ($msg): ?><div class="flash"><?= e($msg) ?></div><?php endif; ?>
   <?= $content ?>
-  <p class="muted small teller-foot"><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
+  <p class="muted small teller-foot"><a href="/safety">Is my story safe?</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
 </main>
 <script src="<?= e(asset('assets/app.js')) ?>"></script>
 </body>

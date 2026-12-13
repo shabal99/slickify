@@ -41,6 +41,10 @@ return [
         view('check_email', ['title' => 'Check your email', 'email' => $email]);
     }],
 
+    ['GET', '/safety', function () {
+        view('safety', ['title' => 'Is my story safe?']);
+    }],
+
     ['GET', '/privacy', function () {
         view('privacy', ['title' => 'Privacy policy', 'updated' => 'December 13, 2026']);
     }],
@@ -301,7 +305,7 @@ return [
             echo json_encode(['storyteller' => [
                 'name' => $st['name'], 'birth_year' => (int) $st['birth_year'],
             ], 'answers' => array_map(fn ($a) => [
-                'question' => $a['question'], 'era' => $a['era'], 'answer' => $a['text_raw'],
+                'question' => $a['question'], 'era' => $a['era'], 'answer' => html_entity_decode(strip_tags(str_replace('<br />', '', Protect::html($a['text_raw'], 'family')))),
                 'channel' => $a['channel'], 'answered_at' => $a['created_at'] . 'Z',
             ], $answers)], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
             return;
@@ -325,7 +329,7 @@ return [
         if (post('kind') === 'comment') {
             $body = mb_substr(post('body'), 0, 2000);
             if ($body !== '') {
-                insert('reactions', ['answer_id' => $a['id'], 'user_id' => $user['id'], 'kind' => 'comment', 'body' => $body]);
+                insert('reactions', ['answer_id' => $a['id'], 'user_id' => $user['id'], 'kind' => 'comment', 'body' => enc($body)]);
             }
         } else {
             $existing = one("SELECT id FROM reactions WHERE answer_id = ? AND user_id = ? AND kind = 'heart'", [$a['id'], $user['id']]);
@@ -364,10 +368,11 @@ return [
         if (!is_file($file)) {
             abort(404);
         }
+        $bytes = Crypto::decBytes((string) file_get_contents($file));
         header('Content-Type: ' . $m['mime']);
-        header('Content-Length: ' . filesize($file));
+        header('Content-Length: ' . strlen($bytes));
         header('Cache-Control: private, max-age=86400');
-        readfile($file);
+        echo $bytes;
     }],
 
     ['GET', '/account', function () {
@@ -459,7 +464,9 @@ return [
                 Answers::addImage($answerId, (int) $st['id'], (string) file_get_contents($photo['tmp_name']), $mime, (string) $photo['name']);
             }
         }
-        flash("Saved. Thank you! Want help writing it up? Open My stories and tap 'Help me write this up'.");
+        flash(Protect::$lastMasked
+            ? 'Saved. We spotted a card or SIN number in your answer and protected it, so only you can see it.'
+            : "Saved. Thank you! Want help writing it up? Open My stories and tap 'Help me write this up'.");
         redirect('/a/' . $token);
     }],
 
@@ -635,6 +642,33 @@ return [
         }
         flash(StoryHelper::choose($a, post('version')) ? use_message(post('version')) : 'Nothing changed.');
         redirect('/a/' . $token . '/stories#answer-' . (int) $aid);
+    }],
+
+    // Protect a detail: the storyteller hides words (any story on their page) behind encryption.
+    ['GET', '/a/(?<token>[a-f0-9]{32})/stories/(?<aid>\d+)/protect', function (string $token, string $aid) {
+        [, $st] = teller($token);
+        require_teller_signin($st, $token);
+        protect_page($st, (int) $aid, "/a/$token/stories/$aid", "/a/$token/stories#answer-$aid", 'layout_teller', $token);
+    }],
+
+    ['POST', '/a/(?<token>[a-f0-9]{32})/stories/(?<aid>\d+)/protect(?<rest>(/\d+/(remove|visibility))?)', function (string $token, string $aid, string $rest = '') {
+        [, $st] = teller($token);
+        require_teller_signin($st, $token);
+        protect_action($st, (int) $aid, $rest);
+        redirect("/a/$token/stories/$aid/protect");
+    }],
+
+    ['GET', '/answers/(?<id>\d+)/protect', function (string $id) {
+        $user = require_user();
+        $st = self_storyteller_for_answer($user, (int) $id);
+        protect_page($st, (int) $id, "/answers/$id", "/storytellers/{$st['id']}#answer-$id", 'layout', null);
+    }],
+
+    ['POST', '/answers/(?<id>\d+)/protect(?<rest>(/\d+/(remove|visibility))?)', function (string $id, string $rest = '') {
+        $user = require_user();
+        $st = self_storyteller_for_answer($user, (int) $id);
+        protect_action($st, (int) $id, $rest);
+        redirect("/answers/$id/protect");
     }],
 
     // The same for someone telling their own story from their account.
@@ -857,6 +891,59 @@ function self_answer(array $user, int $answerId): array
     return $a;
 }
 
+/** An answer on this storyteller's page (their own or one family added). */
+function teller_answer(array $st, int $answerId): array
+{
+    $a = one(
+        'SELECT a.*, COALESCE(q.text, a.title) AS question FROM answers a LEFT JOIN questions q ON q.id = a.question_id WHERE a.id = ? AND a.storyteller_id = ?',
+        [$answerId, $st['id']]
+    );
+    if (!$a) {
+        abort(404);
+    }
+    return $a;
+}
+
+/** The storyteller you are, when an account holder tells their own story. */
+function self_storyteller_for_answer(array $user, int $answerId): array
+{
+    $st = one('SELECT s.* FROM storytellers s JOIN answers a ON a.storyteller_id = s.id WHERE a.id = ? AND s.user_id = ?', [$answerId, $user['id']]);
+    if (!$st) {
+        abort(403, 'Only the storyteller can protect details in their stories.');
+    }
+    return $st;
+}
+
+function protect_page(array $st, int $answerId, string $base, string $back, string $layout, ?string $navToken): void
+{
+    $a = teller_answer($st, $answerId);
+    $details = all('SELECT * FROM protected_details WHERE answer_id = ? ORDER BY id', [$a['id']]);
+    view('protect', ['title' => 'Protect a detail', 'a' => $a, 'details' => $details, 'base' => $base, 'back' => $back, 'navToken' => $navToken, 'st' => $st], $layout);
+}
+
+/** POST .../protect (add), .../protect/<id>/remove, .../protect/<id>/visibility */
+function protect_action(array $st, int $answerId, string $rest): void
+{
+    $a = teller_answer($st, $answerId);
+    if ($rest === '') {
+        $id = Protect::add($a, post('words'), post('visibility'));
+        flash($id ? 'Protected. Others will see "private detail" instead.' : "We couldn't find those exact words in this story. Try selecting them in the story above.");
+        return;
+    }
+    [, $pid, $what] = explode('/', $rest);
+    $d = one('SELECT * FROM protected_details WHERE id = ? AND answer_id = ?', [(int) $pid, $a['id']]);
+    if (!$d) {
+        abort(404);
+    }
+    if ($what === 'remove') {
+        Protect::remove($d);
+        flash('No longer protected.');
+    } else {
+        Protect::setVisibility($d, post('visibility'));
+        flash(post('visibility') === 'family' ? 'Your family can now see this detail in the app.' : 'Now only you can see this detail.');
+    }
+}
+
 function story_help(array $a): void
 {
     if ($a['transcript_status'] === 'pending' || trim((string) $a['text_raw']) === '') {
@@ -912,8 +999,11 @@ function save_story_edit(array $a): void
     $title = mb_substr(post('title'), 0, 190);
     q(
         "UPDATE answers SET text_raw = ?, title = ?, text_original = COALESCE(text_original, ?), edited_at = ?, version_used = 'edited' WHERE id = ?",
-        [$text, $a['question_id'] ? $a['title'] : ($title !== '' ? $title : null), $a['text_raw'], now(), $a['id']]
+        [enc($text), enc($a['question_id'] ? $a['title'] : ($title !== '' ? $title : null)), enc($a['text_raw']), now(), $a['id']]
     );
+    if (Protect::autoMask((int) $a['id'])) {
+        flash('Saved. We spotted a card or SIN number and protected it, so only you can see it.');
+    }
 }
 
 function delete_answer(array $a): void

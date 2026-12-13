@@ -5,7 +5,7 @@
   <?php foreach ($s['highlight'] as $a): ?>
     <div style="border-left:3px solid #e5d3c2;padding:4px 0 4px 16px;margin:0 0 18px;">
       <?php if ($a['question']): ?><p style="margin:0 0 6px;font-weight:bold;"><?= e($a['question']) ?></p><?php endif; ?>
-      <p style="margin:0;"><?= nl2br(e(mb_strimwidth((string) $a['text_raw'], 0, 600, '...'))) ?></p>
+      <p style="margin:0;"><?= nl2br(e(mb_strimwidth(Protect::plain($a['text_raw']), 0, 600, '...'))) ?></p>
     </div>
   <?php endforeach; ?>
   <p style="margin:0 0 8px;"><a href="<?= e($s['link']) ?>" style="color:#7a3e2b;">Read everything and leave a comment</a></p>

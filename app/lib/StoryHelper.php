@@ -23,6 +23,8 @@ final class StoryHelper
             . "place, date, number, event, feeling, opinion or detail that they did not state. No invented colour or scenery. If their answer is "
             . "already well written, the enhanced version should be only slightly smoother than the polished one.\n"
             . "Both versions: first person, as the storyteller. Keep their tone, humour and quirks. Use Canadian spelling. Do not use em dashes. "
+            . "The text may contain markers like [[private:12]]. Each stands for a private detail. Keep every marker exactly as written, "
+            . "in the right place, in both versions. Never guess what it hides. "
             . "Do not include the question. Reply with JSON only: {\"polished\":\"...\",\"enhanced\":\"...\"}";
         $user = ($question ? "The question they were answering: $question\n\n" : "They told this story without a question.\n\n")
             . "What they wrote or said:\n\"\"\"\n" . mb_substr($text, 0, 12000) . "\n\"\"\"";
@@ -34,7 +36,7 @@ final class StoryHelper
         if ($polished === '' && $enhanced === '') {
             throw new RuntimeException('The AI returned nothing usable');
         }
-        q('UPDATE answers SET ai_polished = ?, ai_enhanced = ?, ai_at = ? WHERE id = ?', [$polished ?: null, $enhanced ?: null, now(), $answer['id']]);
+        q('UPDATE answers SET ai_polished = ?, ai_enhanced = ?, ai_at = ? WHERE id = ?', [enc($polished ?: null), enc($enhanced ?: null), now(), $answer['id']]);
         return ['polished' => $polished, 'enhanced' => $enhanced];
     }
 
@@ -53,7 +55,7 @@ final class StoryHelper
         }
         q(
             'UPDATE answers SET text_original = COALESCE(text_original, text_raw), text_raw = ?, version_used = ?, edited_at = ? WHERE id = ?',
-            [$text, $which, now(), $answer['id']]
+            [enc($text), $which, now(), $answer['id']]
         );
         return true;
     }

@@ -66,6 +66,12 @@ if (in_array($config['transcription']['model'] ?? '', ['', 'whisper-1', 'gpt-4o-
 }
 
 $config['ai'] = ($config['ai'] ?? []) + ['model' => 'gpt-5.6-luna', 'followups' => true];
+
+$newKey = false;
+if (empty($config['encryption_key'])) {
+    $config['encryption_key'] = base64_encode(random_bytes(32));
+    $newKey = true;
+}
 $config['storage_path'] = $root . '/storage';
 
 // Write it
@@ -115,3 +121,10 @@ if (!placeholder($config['db']['pass'])) {
 
 echo "\nPostmark inbound webhook URL (Servers > Slickify > Inbound stream > Settings):\n";
 echo '  ' . $config['app_url'] . '/webhooks/postmark?key=' . $config['postmark']['webhook_key'] . "\n\n";
+
+if ($newKey) {
+    echo "\n  ENCRYPTION KEY (new)\n  " . $config['encryption_key'] . "\n"
+        . "  Save this in your password manager now. Stories are encrypted with it,\n"
+        . "  and without it they cannot be recovered. It lives in config.php: keep that file\n"
+        . "  out of database backups.\n";
+}

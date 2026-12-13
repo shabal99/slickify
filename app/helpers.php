@@ -28,12 +28,39 @@ function q(string $sql, array $params = []): PDOStatement
 function one(string $sql, array $params = []): ?array
 {
     $row = q($sql, $params)->fetch();
-    return $row === false ? null : $row;
+    return $row === false ? null : decrypt_row($row);
 }
 
 function all(string $sql, array $params = []): array
 {
-    return q($sql, $params)->fetchAll();
+    return array_map('decrypt_row', q($sql, $params)->fetchAll());
+}
+
+/** Encrypted values (stories, comments, protected details) come back readable. */
+function decrypt_row(array $row): array
+{
+    foreach ($row as $k => $v) {
+        if (is_string($v) && str_starts_with($v, Crypto::PREFIX)) {
+            $row[$k] = Crypto::dec($v);
+        }
+    }
+    return $row;
+}
+
+/** Encrypt the free-text fields in an answer insert (title, AI versions). */
+function encrypt_story_fields(array $fields): array
+{
+    foreach (['title', 'text_raw', 'text_original', 'ai_polished', 'ai_enhanced'] as $k) {
+        if (array_key_exists($k, $fields)) {
+            $fields[$k] = Crypto::enc($fields[$k]);
+        }
+    }
+    return $fields;
+}
+
+function enc(?string $plain): ?string
+{
+    return Crypto::enc($plain);
 }
 
 function insert(string $table, array $data): int

@@ -15,6 +15,17 @@ function check(bool $ok, string $label): void
     }
 }
 
+/** Stories are encrypted, so look them up after decryption. */
+function find_answer(string $field, string $value): ?array
+{
+    foreach (all('SELECT * FROM answers ORDER BY id DESC') as $a) {
+        if ($a[$field] === $value) {
+            return $a;
+        }
+    }
+    return null;
+}
+
 function http(string $method, string $path, array|string|null $body = null, string $jar = 'a', array $headers = []): array
 {
     $ch = curl_init(BASE . $path);
@@ -60,7 +71,7 @@ function last_mail(string $to, string $contains = ''): ?array
 }
 
 // Fresh database and mail log
-foreach (['reactions', 'media', 'answers', 'send_questions', 'sends', 'jobs', 'inbound_log', 'login_tokens'] as $t) {
+foreach (['protected_details', 'reactions', 'media', 'answers', 'send_questions', 'sends', 'jobs', 'inbound_log', 'login_tokens'] as $t) {
     db()->exec("DELETE FROM $t");
 }
 db()->exec('DELETE FROM questions WHERE storyteller_id IS NOT NULL');
@@ -199,11 +210,11 @@ $csrf = csrf_from($r['body']);
 $before = Coverage::byEra($stId)['childhood'] ?? 0;
 $r = http('POST', '/a/' . $send['token'] . '/tell', ['_csrf' => $csrf, 'title' => 'The frozen river', 'age' => '12', 'text' => 'One winter the whole river froze and we walked to town on it.'], 'mom');
 check($r['status'] === 302 && str_ends_with($r['location'], '/stories'), 'free story saved, goes to my stories');
-$free = one("SELECT * FROM answers WHERE title = 'The frozen river'");
+$free = find_answer('title', 'The frozen river');
 check($free && $free['question_id'] === null && $free['era'] === 'childhood', 'age 12 files it under childhood');
 check((Coverage::byEra($stId)['childhood'] ?? 0) === $before + 1, 'free story counts toward chapter coverage');
 $r = http('POST', '/a/' . $send['token'] . '/tell/voice', ['_csrf' => $csrf, 'title' => 'Dance hall', 'age' => '19', 'audio' => new CURLFile($tmp, 'audio/webm', 'recording.webm')], 'mom');
-$fv = one("SELECT * FROM answers WHERE title = 'Dance hall'");
+$fv = find_answer('title', 'Dance hall');
 check($r['status'] === 200 && $fv && $fv['channel'] === 'voice' && $fv['era'] === 'teens', 'recorded free story keeps its title and chapter');
 $r = http('GET', '/a/' . $send['token'] . '/stories', null, 'mom');
 check(str_contains($r['body'], 'The frozen river') && str_contains($r['body'], 'snowstorm'), 'my stories lists both answers and free stories');
@@ -212,13 +223,16 @@ check(str_contains($r['body'], 'The frozen river') && str_contains($r['body'], '
 $r = http('GET', "/storytellers/$stId/tell");
 check(str_contains($r['body'], 'Add a story Margaret told you'), 'family can add a story on her behalf');
 http('POST', "/storytellers/$stId/tell", ['_csrf' => csrf_from($r['body']), 'text' => 'Told at Christmas dinner.', 'age' => '']);
-check(one("SELECT era FROM answers WHERE text_raw = 'Told at Christmas dinner.'")['era'] === 'whole_life', 'no age given files it under whole life');
+check(find_answer('text_raw', 'Told at Christmas dinner.')['era'] === 'whole_life', 'no age given files it under whole life');
 $r = http('GET', "/storytellers/$stId/export");
 check(str_contains($r['body'], 'The frozen river'), 'free stories appear in the book draft');
 
 echo "Media access\n";
 $img = one("SELECT id FROM media WHERE kind = 'image'");
-check(http('GET', '/media/' . $img['id'])['status'] === 200, 'family can view the photo');
+$imgResp = http('GET', '/media/' . $img['id']);
+check($imgResp['status'] === 200, 'family can view the photo');
+$imgRow = one('SELECT path FROM media WHERE id = ?', [$img['id']]);
+check(Crypto::isEncryptedFile(storage_path($imgRow['path'])) && !str_contains($imgResp['body'], 'SLKENC1') && strlen($imgResp['body']) > 0, 'photos are encrypted on disk and served decrypted');
 check(http('GET', '/media/' . $img['id'], null, 'stranger')['status'] === 403, 'a stranger cannot');
 
 echo "Transcription queue\n";
@@ -395,7 +409,7 @@ $csrf = csrf_from($r['body']);
 http('POST', "/answers/$aid/react", ['_csrf' => $csrf, 'kind' => 'comment', 'body' => 'I remember that storm too.'], 'bro');
 check((int) one('SELECT COUNT(*) c FROM reactions WHERE user_id = ?', [$bro['id']])['c'] === 1, 'family can comment');
 http('POST', "/storytellers/$stId/tell", ['_csrf' => $csrf, 'title' => 'Mom at the lake', 'age' => '35', 'text' => 'Mom always swam out to the raft first.'], 'bro');
-$broStory = one("SELECT * FROM answers WHERE title = 'Mom at the lake'");
+$broStory = find_answer('title', 'Mom at the lake');
 check($broStory && (int) $broStory['added_by'] === (int) $bro['id'], 'a story family adds is credited to them');
 check(str_contains(http('GET', "/storytellers/$stId", null, 'bro')['body'], 'Added by Brother'), 'feed shows who added it');
 check(http('GET', "/answers/$aid/edit", null, 'bro')['status'] === 403, 'family cannot open her story to edit');
@@ -549,6 +563,52 @@ array_map('unlink', glob(storage_path('mail/*.json')));
 DailySender::send(one('SELECT * FROM storytellers WHERE id = ?', [$stId]), 'daily');
 $dm2 = last_mail('mom@example.com', 'questions for today');
 check(str_contains($dm2['html'], 'Two ways to answer') && str_contains($dm2['html'], 'Help me write this up') && str_contains($dm2['text'], 'Help me write this up'), 'question emails explain replying, the link, and where to get writing help');
+
+echo "Encryption and protected details\n";
+$raw = q('SELECT text_raw, title FROM answers WHERE id = ?', [$helpAid])->fetch();
+check(str_starts_with($raw['text_raw'], Crypto::PREFIX) && str_starts_with($raw['title'], Crypto::PREFIX), 'stories and titles are stored encrypted');
+check(str_starts_with(one('SELECT text_raw FROM answers WHERE id = ?', [$helpAid])['text_raw'], 'met him at the dance hall'), 'and read back as normal text');
+$rawComment = q("SELECT body FROM reactions WHERE kind = 'comment' LIMIT 1")->fetch();
+check($rawComment === false || str_starts_with($rawComment['body'], Crypto::PREFIX), 'comments are stored encrypted');
+check(Crypto::dec(Crypto::enc('Écoute — 1965')) === 'Écoute — 1965', 'encryption round-trips accented text');
+
+$secretAid = Answers::addText($mom, null, null, 'web', "Our first dog was Biscuit. My maiden name is Kowalski and we lived on Elm Street.", 1.0, ['title' => 'The Elm Street house', 'era' => 'childhood']);
+$r = http('GET', '/a/' . $send['token'] . '/stories', null, 'mom');
+check(str_contains($r['body'], "/stories/$secretAid/protect") && str_contains($r['body'], 'Protect a detail'), 'her stories offer Protect a detail');
+$r = http('GET', '/a/' . $send['token'] . "/stories/$secretAid/protect", null, 'mom');
+check($r['status'] === 200 && str_contains($r['body'], 'Only me'), 'the protect page opens for her');
+$pcsrf = csrf_from($r['body']);
+check(!str_contains(http('GET', '/a/' . $send['token'] . "/stories/$secretAid/protect", null, 'fwd')['body'], 'Words to protect'), 'a forwarded link cannot open it');
+http('POST', '/a/' . $send['token'] . "/stories/$secretAid/protect", ['_csrf' => $pcsrf, 'words' => 'Kowalski', 'visibility' => 'only_me'], 'mom');
+http('POST', '/a/' . $send['token'] . "/stories/$secretAid/protect", ['_csrf' => $pcsrf, 'words' => 'Biscuit', 'visibility' => 'family'], 'mom');
+$sa = one('SELECT * FROM answers WHERE id = ?', [$secretAid]);
+check(!str_contains($sa['text_raw'], 'Kowalski') && !str_contains($sa['text_raw'], 'Biscuit') && preg_match_all(Protect::MARKER, $sa['text_raw']) === 2, 'protected words are replaced by markers in the story');
+$pdRaw = q('SELECT value FROM protected_details WHERE answer_id = ?', [$secretAid])->fetchAll();
+check(count($pdRaw) === 2 && str_starts_with($pdRaw[0]['value'], Crypto::PREFIX), 'protected details are stored encrypted');
+http('POST', '/a/' . $send['token'] . "/stories/$secretAid/protect", ['_csrf' => $pcsrf, 'words' => 'not in the story', 'visibility' => 'only_me'], 'mom');
+check((int) one('SELECT COUNT(*) c FROM protected_details WHERE answer_id = ?', [$secretAid])['c'] === 2, 'words that are not in the story are not protected');
+$r = http('GET', '/a/' . $send['token'] . '/stories', null, 'mom');
+check(str_contains($r['body'], 'Kowalski') && str_contains($r['body'], 'Biscuit') && str_contains($r['body'], 'class="protected"'), 'she still sees her protected details, highlighted');
+$fam = http('GET', "/storytellers/$stId")['body'];
+check(!str_contains($fam, 'Kowalski') && str_contains($fam, 'private detail'), 'family sees "private detail" for Only me');
+check(str_contains($fam, 'Biscuit'), 'family can see a detail shared with family');
+check(!str_contains(http('GET', "/storytellers/$stId/export")['body'], 'Kowalski'), 'the book draft hides Only me details');
+check(!str_contains(Protect::plain($sa['text_raw']), 'Biscuit') && str_contains(Protect::plain($sa['text_raw']), '[private detail]'), 'emails and the AI never get protected details');
+$pd = one("SELECT * FROM protected_details WHERE answer_id = ? AND visibility = 'family'", [$secretAid]);
+http('POST', '/a/' . $send['token'] . "/stories/$secretAid/protect/{$pd['id']}/visibility", ['_csrf' => $pcsrf, 'visibility' => 'only_me'], 'mom');
+check(!str_contains(http('GET', "/storytellers/$stId")['body'], 'Biscuit'), 'she can make a detail Only me');
+http('POST', '/a/' . $send['token'] . "/stories/$secretAid/protect/{$pd['id']}/remove", ['_csrf' => $pcsrf], 'mom');
+check(str_contains(one('SELECT text_raw FROM answers WHERE id = ?', [$secretAid])['text_raw'], 'Biscuit') && !one('SELECT id FROM protected_details WHERE id = ?', [$pd['id']]), 'unprotecting puts the words back');
+check(http('POST', "/answers/$secretAid/protect", ['_csrf' => csrf_from(http('GET', "/storytellers/$stId")['body']), 'words' => 'Elm Street'])['status'] === 403, 'the account owner cannot protect details for her');
+
+$cardAid = Answers::addText($mom, null, null, 'web', "My old Visa was 4111 1111 1111 1111 and my SIN is 130 692 544. We paid 1965 dollars.", 1.0, ['title' => 'Numbers', 'era' => 'midlife']);
+$ca = one('SELECT text_raw FROM answers WHERE id = ?', [$cardAid])['text_raw'];
+check(!str_contains($ca, '4111') && !str_contains($ca, '130 692 544') && str_contains($ca, '1965 dollars'), 'card and SIN numbers are protected automatically, other numbers are not');
+check((int) one("SELECT COUNT(*) c FROM protected_details WHERE answer_id = ? AND visibility = 'only_me'", [$cardAid])['c'] === 2, 'auto-protected numbers are Only me');
+
+check(!one("SELECT id FROM questions WHERE text LIKE '%full names%' OR text LIKE 'What was the name of your first school%' OR text LIKE '%What were their names?%'"), 'questions no longer ask for security-question answers');
+$r = http('GET', '/safety', null, 'stranger');
+check($r['status'] === 200 && str_contains($r['body'], 'Protect a single detail') && str_contains(http('GET', '/')['body'], '/safety'), 'the Is my story safe? page is public and linked');
 
 echo "Reply parser edge cases\n";
 $q3 = [1 => ['text' => 'Where were you born?'], 2 => ['text' => 'Tell me about your first car.'], 3 => ['text' => 'What do you believe in?']];

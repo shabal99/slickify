@@ -28,7 +28,7 @@ $versions = [
       <?php foreach ($versions as $key => [$label, $note, $text]): if (!$text) continue; ?>
         <div class="version<?= $using === $key ? ' in-use' : '' ?>">
           <p class="version-label"><strong><?= e($label) ?></strong> <span class="muted small"><?= e($note) ?></span></p>
-          <div class="story-text"><?= nl2br(e($text)) ?></div>
+          <div class="story-text"><?= Protect::html($text, 'teller') ?></div>
           <div class="story-actions">
             <?php if ($using === $key): ?>
               <span class="muted small">In use</span>

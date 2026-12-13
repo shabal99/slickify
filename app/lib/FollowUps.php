@@ -79,7 +79,7 @@ final class FollowUps
             . "mentioned only in passing, an event with no why or no feeling, a hint of a bigger story, a place or time worth more detail. "
             . "Rules: at most " . self::MAX_PER_STORY . " questions, fewer or none if nothing is worth asking. Each under 25 words, plain and "
             . "kind, addressed directly to the storyteller as \"you\". Never ask about anything already answered in the story. Never repeat or "
-            . "closely rephrase an existing question. Avoid prying into trauma, health or money unless the story invites it. Use Canadian "
+            . "closely rephrase an existing question. Markers like [[private:12]] hide private details: never ask about them or guess them. Avoid prying into trauma, health or money unless the story invites it. Use Canadian "
             . "spelling. Do not use em dashes. Reply with JSON only: {\"questions\":[{\"text\":\"...\",\"category\":\"story|fact|view\","
             . "\"age\":number or null}]}. \"age\" is how old they were at the time the follow-up is about, if you can tell.";
         $user = "Storyteller: $first, born {$st['birth_year']} (now about $age).\n"

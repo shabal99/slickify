@@ -10,6 +10,9 @@
     <?php endif; ?>
     <label for="edit-text">Your story</label>
     <textarea id="edit-text" name="text" rows="12"><?= e($a['text_raw']) ?></textarea>
+    <?php if (preg_match(Protect::MARKER, (string) $a['text_raw'])): ?>
+      <p class="muted small">Protected details show here as [[private:…]]. Leave those in place to keep them hidden, or delete one to remove that detail.</p>
+    <?php endif; ?>
     <p class="muted small">Your first version is kept safely, so nothing is lost.</p>
     <button class="btn">Save changes</button>
     <a href="<?= e($back) ?>" class="btn secondary">Cancel</a>

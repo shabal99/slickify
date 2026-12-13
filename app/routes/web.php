@@ -82,7 +82,7 @@ return [
 
     ['GET', '/dashboard', function () {
         $user = require_user();
-        $storytellers = all('SELECT * FROM storytellers WHERE account_id = ? ORDER BY id', [$user['account_id']]);
+        $storytellers = visible_storytellers($user);
         if (!$storytellers && $user['role'] === 'owner') {
             redirect('/storytellers/new');
         }
@@ -117,6 +117,9 @@ return [
             $data['user_id'] = $user['id'];
         }
         $id = insert('storytellers', $data);
+        foreach (all("SELECT id FROM users WHERE account_id = ? AND role = 'family'", [$user['account_id']]) as $fam) {
+            grant_access($id, (int) $fam['id'], (int) $user['id']);
+        }
         flash($self
             ? "You're set. Your first questions arrive at " . hour_label((int) $data['send_hour']) . '. Or send the first set now.'
             : 'Added ' . first_name($data['name']) . '. The first questions go out at ' . hour_label((int) $data['send_hour']) . ' their time. You can also send the first set now.');
@@ -307,13 +310,13 @@ return [
     }],
 
     ['GET', '/media/(?<id>\d+)', function (string $id) {
-        $m = one('SELECT m.*, a.storyteller_id, s.account_id FROM media m JOIN answers a ON a.id = m.answer_id JOIN storytellers s ON s.id = a.storyteller_id WHERE m.id = ?', [(int) $id]);
+        $m = one('SELECT m.*, a.storyteller_id, s.account_id, s.user_id AS st_user_id FROM media m JOIN answers a ON a.id = m.answer_id JOIN storytellers s ON s.id = a.storyteller_id WHERE m.id = ?', [(int) $id]);
         if (!$m) {
             abort(404);
         }
         $user = current_user();
         $teller = session_storyteller();
-        $allowed = ($user && (int) $user['account_id'] === (int) $m['account_id'])
+        $allowed = ($user && can_see($user, ['id' => $m['storyteller_id'], 'account_id' => $m['account_id'], 'user_id' => $m['st_user_id']]))
             || ($teller && (int) $teller['id'] === (int) $m['storyteller_id']);
         if (!$allowed) {
             abort(403);
@@ -331,7 +334,12 @@ return [
     ['GET', '/account', function () {
         $user = require_user();
         $members = all('SELECT * FROM users WHERE account_id = ? ORDER BY role DESC, id', [$user['account_id']]);
-        view('account', ['title' => 'Account and family', 'user' => $user, 'members' => $members]);
+        $storytellers = all('SELECT * FROM storytellers WHERE account_id = ? ORDER BY id', [$user['account_id']]);
+        $access = [];
+        foreach (all('SELECT a.* FROM storyteller_access a JOIN users u ON u.id = a.user_id WHERE u.account_id = ?', [$user['account_id']]) as $row) {
+            $access[$row['user_id']][$row['storyteller_id']] = true;
+        }
+        view('account', ['title' => 'Account and family', 'user' => $user, 'members' => $members, 'storytellers' => $storytellers, 'access' => $access]);
     }],
 
     ['POST', '/account', function () {
@@ -343,9 +351,31 @@ return [
 
     ['POST', '/account/invite', function () {
         $user = require_owner();
+        $ids = array_map('intval', (array) ($_POST['storytellers'] ?? []));
+        $valid = array_column(all('SELECT id FROM storytellers WHERE account_id = ?', [$user['account_id']]), 'id');
+        $ids = array_values(array_intersect($ids, array_map('intval', $valid)));
         flash(invite_family((int) $user['account_id'], post('name'), mb_strtolower(post('email')),
-            first_name($user['name']) . ' invited you to follow along on Slickify, where your family\'s life stories are being collected.'));
+            first_name($user['name']) . ' invited you to follow along on Slickify, where your family\'s life stories are being collected.',
+            $ids, (int) $user['id']));
         redirect('/account');
+    }],
+
+    ['POST', '/account/access', function () {
+        $user = require_owner();
+        $stIds = array_map('intval', array_column(all('SELECT id FROM storytellers WHERE account_id = ?', [$user['account_id']]), 'id'));
+        $members = all("SELECT id FROM users WHERE account_id = ? AND role = 'family'", [$user['account_id']]);
+        $grid = (array) ($_POST['access'] ?? []);
+        foreach ($members as $m) {
+            foreach ($stIds as $sid) {
+                if (!empty($grid[$m['id']][$sid])) {
+                    grant_access($sid, (int) $m['id'], (int) $user['id']);
+                } else {
+                    q('DELETE FROM storyteller_access WHERE storyteller_id = ? AND user_id = ?', [$sid, $m['id']]);
+                }
+            }
+        }
+        flash('Access updated.');
+        redirect('/account#access');
     }],
 
     ['POST', '/account/members/(?<id>\d+)/remove', function (string $id) {
@@ -450,10 +480,11 @@ return [
     // Family: the storyteller decides who can read and add to their story.
     ['GET', '/a/(?<token>[a-f0-9]{32})/family', function (string $token) {
         [, $st] = teller($token);
-        view('family', [
-            'title' => 'Family', 'st' => $st, 'navToken' => $token,
-            'members' => all('SELECT * FROM users WHERE account_id = ? ORDER BY role DESC, id', [$st['account_id']]),
-        ], 'layout_teller');
+        $members = array_values(array_filter(
+            all('SELECT * FROM users WHERE account_id = ? ORDER BY role DESC, id', [$st['account_id']]),
+            fn ($u) => can_see($u, $st)
+        ));
+        view('family', ['title' => 'Family', 'st' => $st, 'navToken' => $token, 'members' => $members], 'layout_teller');
     }],
 
     ['POST', '/a/(?<token>[a-f0-9]{32})/family/invite', function (string $token) {
@@ -462,15 +493,21 @@ return [
             abort(429, 'That is a lot of invitations for one day. Please try again tomorrow.');
         }
         $msg = invite_family((int) $st['account_id'], post('name'), mb_strtolower(post('email')),
-            first_name($st['name']) . ' invited you to read and add to their life story on Slickify.');
+            first_name($st['name']) . ' invited you to read and add to their life story on Slickify.', [(int) $st['id']]);
         flash($msg);
         redirect('/a/' . $token . '/family');
     }],
 
     ['POST', '/a/(?<token>[a-f0-9]{32})/family/(?<uid>\d+)/remove', function (string $token, string $uid) {
         [, $st] = teller($token);
-        q("DELETE FROM users WHERE id = ? AND account_id = ? AND role = 'family' AND id <> ?",
-            [(int) $uid, $st['account_id'], (int) ($st['user_id'] ?? 0)]);
+        $member = one("SELECT * FROM users WHERE id = ? AND account_id = ? AND role = 'family'", [(int) $uid, $st['account_id']]);
+        if ($member && (int) $member['id'] !== (int) ($st['user_id'] ?? 0)) {
+            q('DELETE FROM storyteller_access WHERE storyteller_id = ? AND user_id = ?', [$st['id'], $member['id']]);
+            // Nothing left to see: remove them from the family account entirely.
+            if (!one('SELECT 1 FROM storyteller_access WHERE user_id = ?', [$member['id']])) {
+                q('DELETE FROM users WHERE id = ?', [$member['id']]);
+            }
+        }
         flash('Removed. They can no longer see your stories.');
         redirect('/a/' . $token . '/family');
     }],
@@ -712,20 +749,27 @@ function added_by_for(array $st, array $user): ?int
 }
 
 /** Add a family member to an account and email them a sign-in link. Returns a message for the page. */
-function invite_family(int $accountId, string $name, string $email, string $intro): string
+/** Add a family member (or give an existing one more access) and email new people a sign-in link. */
+function invite_family(int $accountId, string $name, string $email, string $intro, array $storytellerIds, ?int $by = null): string
 {
     $name = mb_substr(trim($name), 0, 190);
     if ($name === '' || !valid_email($email)) {
         return 'Please enter a name and a valid email address.';
     }
     $existing = one('SELECT * FROM users WHERE email = ?', [$email]);
-    if ($existing && (int) $existing['account_id'] === $accountId) {
-        return first_name($existing['name'] ?: $name) . ' already has access.';
-    }
-    if ($existing) {
+    if ($existing && (int) $existing['account_id'] !== $accountId) {
         return 'That email already belongs to another Slickify family. For now, each person can belong to one family.';
     }
+    if ($existing) {
+        foreach ($storytellerIds as $sid) {
+            grant_access((int) $sid, (int) $existing['id'], $by);
+        }
+        return first_name($existing['name'] ?: $name) . ' already had an account here, so they now have access.';
+    }
     $id = insert('users', ['account_id' => $accountId, 'email' => $email, 'name' => $name, 'role' => 'family']);
+    foreach ($storytellerIds as $sid) {
+        grant_access((int) $sid, $id, $by);
+    }
     Auth::sendLoginEmail(one('SELECT * FROM users WHERE id = ?', [$id]), $intro);
     return "Invited $name. They'll get an email with a link to sign in.";
 }
@@ -739,10 +783,11 @@ function hour_label(int $h): string
 function member_answer(int $id): array
 {
     $user = require_user();
-    $a = one('SELECT a.* FROM answers a JOIN storytellers s ON s.id = a.storyteller_id WHERE a.id = ? AND s.account_id = ?', [$id, $user['account_id']]);
+    $a = one('SELECT a.* FROM answers a WHERE a.id = ?', [$id]);
     if (!$a) {
         abort(404);
     }
+    account_storyteller((int) $a['storyteller_id']); // 404 unless this user can see the storyteller
     return $a;
 }
 

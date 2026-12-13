@@ -157,6 +157,17 @@ CREATE TABLE IF NOT EXISTS jobs (
   KEY ix_jobs_pick (status, run_after)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS storyteller_access (
+  storyteller_id INT UNSIGNED NOT NULL,
+  user_id INT UNSIGNED NOT NULL,
+  granted_by INT UNSIGNED NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (storyteller_id, user_id),
+  KEY ix_access_user (user_id),
+  CONSTRAINT fk_access_st FOREIGN KEY (storyteller_id) REFERENCES storytellers(id) ON DELETE CASCADE,
+  CONSTRAINT fk_access_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS inbound_log (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   to_address VARCHAR(255) NOT NULL DEFAULT '',

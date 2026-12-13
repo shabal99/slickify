@@ -215,12 +215,41 @@ function login_user(array $user): void
     q('UPDATE users SET last_login_at = ? WHERE id = ?', [now(), $user['id']]);
 }
 
-/** A storyteller who belongs to the logged-in user's account, or 404. */
+/**
+ * Who can see a storyteller: the account owner always; family members only with an access row.
+ * The owner sets access per person; a storyteller can remove anyone's access to their own stories.
+ */
+function can_see(array $user, array $st): bool
+{
+    if ((int) $user['account_id'] !== (int) $st['account_id']) {
+        return false;
+    }
+    if ($user['role'] === 'owner' || (int) ($st['user_id'] ?? 0) === (int) $user['id']) {
+        return true;
+    }
+    return (bool) one('SELECT 1 FROM storyteller_access WHERE storyteller_id = ? AND user_id = ?', [$st['id'], $user['id']]);
+}
+
+/** Storytellers the user can see, in order. */
+function visible_storytellers(array $user): array
+{
+    return array_values(array_filter(
+        all('SELECT * FROM storytellers WHERE account_id = ? ORDER BY id', [$user['account_id']]),
+        fn ($st) => can_see($user, $st)
+    ));
+}
+
+function grant_access(int $stId, int $userId, ?int $by = null): void
+{
+    q('INSERT IGNORE INTO storyteller_access (storyteller_id, user_id, granted_by) VALUES (?, ?, ?)', [$stId, $userId, $by]);
+}
+
+/** A storyteller the logged-in user is allowed to see, or 404 (same answer as "doesn't exist"). */
 function account_storyteller(int $id): array
 {
     $user = require_user();
-    $st = one('SELECT * FROM storytellers WHERE id = ? AND account_id = ?', [$id, $user['account_id']]);
-    if (!$st) {
+    $st = one('SELECT * FROM storytellers WHERE id = ?', [$id]);
+    if (!$st || !can_see($user, $st)) {
         abort(404);
     }
     return $st;

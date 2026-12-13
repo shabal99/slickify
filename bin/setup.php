@@ -4,6 +4,7 @@
 declare(strict_types=1);
 require __DIR__ . '/../app/bootstrap.php';
 
+$accessIsNew = !one("SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'storyteller_access'");
 $schema = (string) file_get_contents(ROOT . '/database/schema.sql');
 foreach (array_filter(array_map('trim', explode(';', $schema))) as $stmt) {
     if ($stmt !== '' && !str_starts_with($stmt, '--')) {
@@ -30,6 +31,13 @@ add_column('questions', 'source_answer_id', 'source_answer_id INT UNSIGNED NULL 
 add_column('answers', 'added_by', 'added_by INT UNSIGNED NULL AFTER era');
 add_column('answers', 'text_original', 'text_original MEDIUMTEXT NULL AFTER text_raw');
 add_column('answers', 'edited_at', 'edited_at DATETIME NULL AFTER text_original');
+
+if ($accessIsNew) {
+    // Existing family members keep seeing every storyteller in their account.
+    $n = q("INSERT IGNORE INTO storyteller_access (storyteller_id, user_id)
+            SELECT s.id, u.id FROM storytellers s JOIN users u ON u.account_id = s.account_id WHERE u.role = 'family'")->rowCount();
+    echo "Created storyteller_access ($n existing family links kept)\n";
+}
 
 echo "Schema OK\n";
 

@@ -31,7 +31,7 @@ final class Digest
     {
         $sections = [];
         $tellers = all('SELECT * FROM storytellers WHERE account_id = ? AND (user_id IS NULL OR user_id <> ?) ORDER BY id', [$user['account_id'], $user['id']]);
-        foreach ($tellers as $st) {
+        foreach (array_filter($tellers, fn ($t) => can_see($user, $t)) as $st) {
             $answers = all(
                 "SELECT a.*, COALESCE(q.text, a.title) AS question FROM answers a LEFT JOIN questions q ON q.id = a.question_id
                  WHERE a.storyteller_id = ? AND a.created_at > ? AND COALESCE(a.text_raw, '') <> ''

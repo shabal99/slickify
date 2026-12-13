@@ -269,7 +269,7 @@ check(http('GET', "/storytellers/$stId/export", null, 'stranger')['status'] === 
 echo "Family invite\n";
 $r = http('GET', '/account');
 $csrf = csrf_from($r['body']);
-http('POST', '/account/invite', ['_csrf' => $csrf, 'name' => 'Josh', 'email' => 'josh@example.com']);
+http('POST', '/account/invite', ['_csrf' => $csrf, 'name' => 'Josh', 'email' => 'josh@example.com', 'storytellers[0]' => (string) $stId]);
 check(last_mail('josh@example.com', 'invited you') !== null, 'invite email sent');
 $fam = one("SELECT * FROM users WHERE email = 'josh@example.com'");
 check($fam && $fam['role'] === 'family', 'family member added');
@@ -325,13 +325,8 @@ check((int) $fq['approved'] === 1 && $fq['text'] === 'Tell me about Aunt Ruth. W
 http('POST', '/questions/' . $fus[1]['id'] . '/review', ['_csrf' => $csrf, 'action' => 'dismiss']);
 check(one('SELECT id FROM questions WHERE id = ?', [$fus[1]['id']]) === null, 'owner can dismiss a follow-up');
 check(http('POST', '/questions/' . $fus[0]['id'] . '/review', ['_csrf' => 'x', 'action' => 'dismiss'], 'stranger')['status'] === 419, 'strangers cannot review follow-ups');
-$sentIt = false;
-for ($i = 0; $i < 12 && !$sentIt; $i++) {
-    q('UPDATE storytellers SET last_answer_at = ? WHERE id = ?', [now(), $stId]);
-    $sid = DailySender::send(one('SELECT * FROM storytellers WHERE id = ?', [$stId]), 'daily');
-    $sentIt = in_array((int) $fq['id'], array_map(fn ($x) => (int) $x['id'], Answers::sendQuestions($sid)), true);
-}
-check($sentIt, 'an approved follow-up goes out in one of the next emails');
+$pick = QuestionPicker::pick(one('SELECT * FROM storytellers WHERE id = ?', [$stId]), 'daily', 'childhood');
+check(in_array((int) $fq['id'], array_map(fn ($x) => (int) $x['id'], $pick['questions']), true), 'an approved follow-up goes out first when its era comes up');
 $pat = one("SELECT * FROM storytellers WHERE email = 'pat@example.com'");
 FollowUps::generate(Answers::addText($pat, null, null, 'web', str_repeat('My first job was at the hardware store on 9th Avenue, sweeping floors for Mr. Kowalski. ', 3)));
 check((int) one("SELECT MIN(approved) m FROM questions WHERE storyteller_id = ? AND type = 'followup'", [$pat['id']])['m'] === 1, 'your own follow-ups go straight into the queue');
@@ -401,6 +396,53 @@ check(one('SELECT id FROM users WHERE id = ?', [$ownerId]) !== null, 'the accoun
 $patAns = one('SELECT * FROM answers WHERE storyteller_id = ? AND added_by IS NULL ORDER BY id LIMIT 1', [$pat['id']]);
 $r = http('GET', '/answers/' . $patAns['id'] . '/edit', null, 'self');
 check($r['status'] === 200, 'telling your own story, you can edit it from your account');
+
+echo "Who sees whose stories\n";
+$r = http('GET', '/storytellers/new?for=family');
+$r = http('POST', '/storytellers', ['_csrf' => csrf_from($r['body']), 'for' => 'family', 'name' => 'Dad Test', 'email' => 'dad@example.com',
+    'birth_year' => '1948', 'timezone' => 'America/Edmonton', 'send_hour' => '9', 'frequency' => 'weekly']);
+$dadId = (int) basename($r['location']);
+$josh = one("SELECT * FROM users WHERE email = 'josh@example.com'");
+check(can_see($josh, one('SELECT * FROM storytellers WHERE id = ?', [$dadId])), 'by default, existing family can see a newly added storyteller');
+$r = http('GET', '/account');
+check(str_contains($r['body'], 'Who sees whose stories') && str_contains($r['body'], 'Whose stories can they see?'), 'owner sees the access grid and invite choices');
+$csrf = csrf_from($r['body']);
+http('POST', '/account/invite', ['_csrf' => $csrf, 'name' => 'Step Brother', 'email' => 'step@example.com', 'storytellers[0]' => (string) $dadId]);
+$step = one("SELECT * FROM users WHERE email = 'step@example.com'");
+preg_match('#http://localhost:8080(/auth/[a-f0-9]{64})#', last_mail('step@example.com')['text'], $m);
+http('GET', $m[1], null, 'step');
+$r = http('GET', '/dashboard', null, 'step');
+check(str_contains($r['body'], 'Dad Test') && !str_contains($r['body'], 'Margaret Test'), "invited for Dad only: dashboard shows only Dad");
+check(http('GET', "/storytellers/$stId", null, 'step')['status'] === 404, "cannot open Mom's stories");
+check(http('GET', "/storytellers/$stId/export", null, 'step')['status'] === 404, "cannot open Mom's book draft");
+check(http('GET', '/media/' . $img['id'], null, 'step')['status'] === 403, "cannot load Mom's photos");
+check(http('POST', "/answers/$aid/react", ['_csrf' => csrf_from(http('GET', '/dashboard', null, 'step')['body']), 'kind' => 'heart'], 'step')['status'] === 404, "cannot react to Mom's stories");
+check(http('GET', "/storytellers/$dadId", null, 'step')['status'] === 200, "can open Dad's stories");
+// Owner changes the grid: give step-brother Mom too, then take it away again
+$grid = ['_csrf' => $csrf, "access[{$step['id']}][$dadId]" => '1', "access[{$step['id']}][$stId]" => '1', "access[{$josh['id']}][$stId]" => '1', "access[{$josh['id']}][$dadId]" => '1'];
+http('POST', '/account/access', $grid);
+check(http('GET', "/storytellers/$stId", null, 'step')['status'] === 200, 'owner can grant access to another storyteller');
+unset($grid["access[{$step['id']}][$stId]"]);
+http('POST', '/account/access', $grid);
+check(http('GET', "/storytellers/$stId", null, 'step')['status'] === 404, 'owner can take that access away again');
+// Mom's family page lists only people who can see her; she can cut Josh off from her without touching Dad's
+$r = http('GET', '/a/' . $send['token'] . '/family', null, 'mom');
+check(str_contains($r['body'], 'Josh') && !str_contains($r['body'], 'Step Brother'), "Mom's family page lists only people who can see her stories");
+http('POST', '/a/' . $send['token'] . "/family/{$josh['id']}/remove", ['_csrf' => csrf_from($r['body'])], 'mom');
+$josh = one('SELECT * FROM users WHERE id = ?', [$josh['id']]);
+check($josh !== null && !can_see($josh, $mom) && can_see($josh, one('SELECT * FROM storytellers WHERE id = ?', [$dadId])), "Mom removing Josh only removes him from her stories");
+// People Mom invites see only Mom
+http('POST', '/a/' . $send['token'] . '/family/invite', ['_csrf' => csrf_from($r['body']), 'name' => 'Aunt Ruth', 'email' => 'ruth@example.com'], 'mom');
+$ruth = one("SELECT * FROM users WHERE email = 'ruth@example.com'");
+check(can_see($ruth, $mom) && !can_see($ruth, one('SELECT * FROM storytellers WHERE id = ?', [$dadId])), 'people Mom invites see only her stories');
+// Digest respects it
+array_map('unlink', glob(storage_path('mail/*.json')));
+Answers::addText(one('SELECT * FROM storytellers WHERE id = ?', [$dadId]), null, null, 'web', 'Dad story about the farm.', 1.0, ['era' => 'childhood']);
+Answers::addText($mom, null, null, 'web', 'A brand new Mom story for the digest.', 1.0, ['era' => 'teens']);
+q("UPDATE users SET last_digest_at = ? WHERE email = 'step@example.com'", [gmdate('Y-m-d H:i:s', time() - 8 * 86400)]);
+Digest::runDue();
+$d = last_mail('step@example.com', 'this week');
+check($d !== null && str_contains($d['html'], 'farm') && !str_contains($d['html'], 'brand new Mom story'), "step-brother's digest has Dad's stories only");
 
 echo "Reply parser edge cases\n";
 $q3 = [1 => ['text' => 'Where were you born?'], 2 => ['text' => 'Tell me about your first car.'], 3 => ['text' => 'What do you believe in?']];

@@ -14,7 +14,7 @@
 
   <section class="card">
     <h2>Family</h2>
-    <p class="muted">Family members can read every story, react, comment and suggest questions.</p>
+    <p class="muted">Family members can read, react, comment, suggest questions and add stories for the storytellers they can see.</p>
     <ul class="plain members">
       <?php foreach ($members as $m): ?>
         <li>
@@ -33,8 +33,50 @@
           <label>Name <input name="name" required maxlength="190"></label>
           <label>Email <input name="email" type="email" required></label>
         </div>
+        <?php if ($storytellers): ?>
+          <fieldset class="choice">
+            <legend>Whose stories can they see?</legend>
+            <?php foreach ($storytellers as $s): ?>
+              <label class="check"><input type="checkbox" name="storytellers[]" value="<?= (int) $s['id'] ?>" checked> <?= e($s['name']) ?></label>
+            <?php endforeach; ?>
+          </fieldset>
+        <?php endif; ?>
         <button class="btn secondary">Send invite</button>
       </form>
     <?php endif; ?>
   </section>
 </div>
+
+<?php
+$family = array_values(array_filter($members, fn ($m) => $m['role'] === 'family'));
+if ($user['role'] === 'owner' && $family && count($storytellers) > 0):
+?>
+<section class="card" id="access">
+  <h2>Who sees whose stories</h2>
+  <p class="muted">Everyone sees everyone unless you change it here. Each storyteller can also remove people from their own stories.</p>
+  <form method="post" action="/account/access">
+    <?= csrf_field() ?>
+    <div class="table-wrap">
+      <table class="access-grid">
+        <thead>
+          <tr><th scope="col">Family member</th>
+            <?php foreach ($storytellers as $s): ?><th scope="col"><?= e(first_name($s['name'])) ?></th><?php endforeach; ?>
+          </tr>
+        </thead>
+        <tbody>
+          <?php foreach ($family as $m): ?>
+            <tr>
+              <th scope="row"><?= e($m['name'] ?: $m['email']) ?></th>
+              <?php foreach ($storytellers as $s): ?>
+                <td><input type="checkbox" name="access[<?= (int) $m['id'] ?>][<?= (int) $s['id'] ?>]" value="1"
+                  aria-label="<?= e(($m['name'] ?: $m['email']) . ' can see ' . $s['name']) ?>"<?= !empty($access[$m['id']][$s['id']]) ? ' checked' : '' ?>></td>
+              <?php endforeach; ?>
+            </tr>
+          <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+    <button class="btn">Save access</button>
+  </form>
+</section>
+<?php endif; ?>

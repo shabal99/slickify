@@ -11,3 +11,4 @@
 <?php endif; ?>
 <p style="margin:28px 0 8px;">Rather talk than type?</p>
 <p style="margin:0 0 8px;"><a href="<?= e($link) ?>" style="display:inline-block;background:#7a3e2b;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:8px;font-family:Arial,sans-serif;font-size:16px;">Record or type your answer</a></p>
+<p style="margin:24px 0 0;font-size:16px;">Something else on your mind? <a href="<?= e($link) ?>/tell" style="color:#7a3e2b;">Tell any story you like</a>.</p>

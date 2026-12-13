@@ -12,9 +12,10 @@ final class Answers
     ];
     private const IMAGE_EXT = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/gif' => 'gif', 'image/webp' => 'webp', 'image/heic' => 'heic'];
 
-    public static function addText(array $st, ?int $questionId, ?int $sendId, string $channel, string $text, float $confidence = 1.0): int
+    /** $extra: title and era, for stories told without a question. */
+    public static function addText(array $st, ?int $questionId, ?int $sendId, string $channel, string $text, float $confidence = 1.0, array $extra = []): int
     {
-        $id = insert('answers', [
+        $id = insert('answers', $extra + [
             'storyteller_id'   => $st['id'],
             'question_id'      => $questionId,
             'send_id'          => $sendId,
@@ -27,7 +28,7 @@ final class Answers
     }
 
     /** Store audio and queue transcription. $bytes is the raw file content. */
-    public static function addVoice(array $st, ?int $questionId, ?int $sendId, string $bytes, string $mime): int
+    public static function addVoice(array $st, ?int $questionId, ?int $sendId, string $bytes, string $mime, array $extra = []): int
     {
         $mime = strtolower(explode(';', $mime)[0]);
         $ext = self::AUDIO_EXT[$mime] ?? null;
@@ -35,7 +36,7 @@ final class Answers
             throw new InvalidArgumentException('Unsupported audio type: ' . $mime);
         }
         $path = self::store((int) $st['id'], $bytes, $ext);
-        $id = insert('answers', [
+        $id = insert('answers', $extra + [
             'storyteller_id'    => $st['id'],
             'question_id'       => $questionId,
             'send_id'           => $sendId,

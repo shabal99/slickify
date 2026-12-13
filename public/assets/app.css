@@ -101,6 +101,9 @@ ul.small { font-size: .9rem; }
 .comment-form { display: flex; gap: 8px; margin-top: 8px; }
 .comment-form input { margin: 0; }
 
+.tabs { display: flex; gap: 6px; margin-bottom: 20px; flex-wrap: wrap; }
+.tabs a { padding: 8px 14px; border-radius: 999px; text-decoration: none; color: var(--ink); background: var(--card); border: 1px solid var(--line); font-size: .95rem; }
+.tabs a.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 .question.done { border-color: #bcd8c3; }
 .question.done .meta { color: var(--ok); }
 details summary { cursor: pointer; color: var(--accent); font-weight: 600; margin-bottom: 12px; }

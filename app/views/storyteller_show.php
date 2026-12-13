@@ -13,6 +13,7 @@ $catLabel = ['fact' => 'Fact', 'story' => 'Story', 'view' => 'View on life'];
       <form method="post" action="/storytellers/<?= (int) $st['id'] ?>/send-now" class="inline"><?= csrf_field() ?><button class="btn secondary">Send questions now</button></form>
       <a class="btn secondary" href="/storytellers/<?= (int) $st['id'] ?>/settings">Settings</a>
     <?php endif; ?>
+    <a class="btn" href="/storytellers/<?= (int) $st['id'] ?>/tell"><?= $isSelf ? 'Tell a story' : 'Add a story' ?></a>
     <a class="btn secondary" href="/storytellers/<?= (int) $st['id'] ?>/export">Book draft</a>
   </div>
 </div>
@@ -86,7 +87,7 @@ $catLabel = ['fact' => 'Fact', 'story' => 'Story', 'view' => 'View on life'];
       <article class="card answer" id="answer-<?= $aid ?>">
         <p class="meta">
           <?= e($a['era'] ? Eras::label($a['era']) : 'Unsorted') ?>
-          <?php if ($a['category']): ?> · <?= e($catLabel[$a['category']]) ?><?php endif; ?>
+          <?php if ($a['category']): ?> · <?= e($catLabel[$a['category']]) ?><?php elseif (!$a['question_id']): ?> · Their own story<?php endif; ?>
           · <?= e(date('M j, Y', strtotime($a['created_at'] . ' UTC'))) ?>
           · <?= e(['email' => 'by email', 'web' => 'online', 'voice' => 'voice'][$a['channel']]) ?>
         </p>

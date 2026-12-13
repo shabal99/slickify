@@ -9,8 +9,8 @@ final class Coverage
     {
         $out = [];
         foreach (all(
-            'SELECT q.era, COUNT(*) c FROM answers a JOIN questions q ON q.id = a.question_id
-             WHERE a.storyteller_id = ? GROUP BY q.era',
+            'SELECT COALESCE(q.era, a.era) AS era, COUNT(*) c FROM answers a LEFT JOIN questions q ON q.id = a.question_id
+             WHERE a.storyteller_id = ? AND COALESCE(q.era, a.era) IS NOT NULL GROUP BY COALESCE(q.era, a.era)',
             [$stId]
         ) as $r) {
             $out[$r['era']] = (int) $r['c'];

@@ -30,7 +30,13 @@ $catLabel = ['fact' => 'A quick one', 'story' => 'A story', 'view' => 'Your view
   </section>
 <?php endforeach; ?>
 
-<section class="card centre">
-  <p>In the mood for more?</p>
-  <form method="post" action="/a/<?= e($send['token']) ?>/more"><?= csrf_field() ?><button class="btn secondary">Give me more questions</button></form>
-</section>
+<div class="two-col even">
+  <section class="card centre">
+    <p>In the mood for more?</p>
+    <form method="post" action="/a/<?= e($send['token']) ?>/more"><?= csrf_field() ?><button class="btn secondary">Give me more questions</button></form>
+  </section>
+  <section class="card centre">
+    <p>Something else on your mind?</p>
+    <a class="btn secondary" href="/a/<?= e($send['token']) ?>/tell">Tell any story</a>
+  </section>
+</div>

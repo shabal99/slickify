@@ -155,6 +155,32 @@ check($r['status'] === 404, 'cannot answer a question that is not in this send')
 $r = http('POST', '/a/' . $send['token'] . '/more', ['_csrf' => $csrf], 'mom');
 check($r['status'] === 302 && preg_match('#/a/[a-f0-9]{32}$#', $r['location']) === 1 && !str_contains($r['location'], $send['token']), '"more questions" makes a new set');
 
+echo "Stories told without a question\n";
+$r = http('GET', '/a/' . $send['token'], null, 'mom');
+check(str_contains($r['body'], '/a/' . $send['token'] . '/tell') && str_contains($r['body'], 'My stories'), 'answer page has navigation to tell a story and my stories');
+$r = http('GET', '/a/' . $send['token'] . '/tell', null, 'mom');
+check($r['status'] === 200 && str_contains($r['body'], 'How old were you?'), 'tell-a-story page opens');
+$csrf = csrf_from($r['body']);
+$before = Coverage::byEra($stId)['childhood'] ?? 0;
+$r = http('POST', '/a/' . $send['token'] . '/tell', ['_csrf' => $csrf, 'title' => 'The frozen river', 'age' => '12', 'text' => 'One winter the whole river froze and we walked to town on it.'], 'mom');
+check($r['status'] === 302 && str_ends_with($r['location'], '/stories'), 'free story saved, goes to my stories');
+$free = one("SELECT * FROM answers WHERE title = 'The frozen river'");
+check($free && $free['question_id'] === null && $free['era'] === 'childhood', 'age 12 files it under childhood');
+check((Coverage::byEra($stId)['childhood'] ?? 0) === $before + 1, 'free story counts toward chapter coverage');
+$r = http('POST', '/a/' . $send['token'] . '/tell/voice', ['_csrf' => $csrf, 'title' => 'Dance hall', 'age' => '19', 'audio' => new CURLFile($tmp, 'audio/webm', 'recording.webm')], 'mom');
+$fv = one("SELECT * FROM answers WHERE title = 'Dance hall'");
+check($r['status'] === 200 && $fv && $fv['channel'] === 'voice' && $fv['era'] === 'teens', 'recorded free story keeps its title and chapter');
+$r = http('GET', '/a/' . $send['token'] . '/stories', null, 'mom');
+check(str_contains($r['body'], 'The frozen river') && str_contains($r['body'], 'snowstorm'), 'my stories lists both answers and free stories');
+$r = http('GET', "/storytellers/$stId");
+check(str_contains($r['body'], 'The frozen river') && str_contains($r['body'], 'Their own story'), 'family feed shows the free story with its title');
+$r = http('GET', "/storytellers/$stId/tell");
+check(str_contains($r['body'], 'Add a story Margaret told you'), 'family can add a story on her behalf');
+http('POST', "/storytellers/$stId/tell", ['_csrf' => csrf_from($r['body']), 'text' => 'Told at Christmas dinner.', 'age' => '']);
+check(one("SELECT era FROM answers WHERE text_raw = 'Told at Christmas dinner.'")['era'] === 'whole_life', 'no age given files it under whole life');
+$r = http('GET', "/storytellers/$stId/export");
+check(str_contains($r['body'], 'The frozen river'), 'free stories appear in the book draft');
+
 echo "Media access\n";
 $img = one("SELECT id FROM media WHERE kind = 'image'");
 check(http('GET', '/media/' . $img['id'])['status'] === 200, 'family can view the photo');
@@ -162,7 +188,7 @@ check(http('GET', '/media/' . $img['id'], null, 'stranger')['status'] === 403, '
 
 echo "Transcription queue\n";
 Jobs::run();
-check((int) one("SELECT COUNT(*) c FROM answers WHERE transcript_status = 'failed'")['c'] === 2, 'with no API key, audio is kept and marked without transcript');
+check((int) one("SELECT COUNT(*) c FROM answers WHERE transcript_status = 'pending'")['c'] === 0 && (int) one("SELECT COUNT(*) c FROM answers WHERE transcript_status = 'failed' AND audio_path IS NOT NULL")['c'] === 3, 'with no API key, audio is kept and marked without transcript');
 
 echo "Family feed\n";
 $r = http('GET', "/storytellers/$stId");
@@ -230,7 +256,7 @@ echo "Weekly digest\n";
 q('UPDATE users SET last_digest_at = ?', [gmdate('Y-m-d H:i:s', time() - 8 * 86400)]);
 $n = Digest::runDue();
 $d = last_mail('shawn@example.com', 'this week');
-check($n === 1 && $d !== null && str_contains($d['html'], 'snowstorm'), 'digest sent with this week\'s stories');
+check($n === 1 && $d !== null && str_contains($d['html'], 'The frozen river'), 'digest sent with this week\'s best stories');
 check(Digest::runDue() === 0, 'digest not sent twice in a week');
 
 echo "Book draft and export\n";

@@ -128,11 +128,11 @@ return [
         $st = account_storyteller((int) $id);
         $era = isset($_GET['era']) && isset(Eras::ALL[$_GET['era']]) ? $_GET['era'] : null;
         $params = [$st['id']];
-        $sql = "SELECT a.*, q.text AS question, q.era AS era, q.category
+        $sql = "SELECT a.*, COALESCE(q.text, a.title) AS question, COALESCE(q.era, a.era) AS era, q.category
                 FROM answers a LEFT JOIN questions q ON q.id = a.question_id
                 WHERE a.storyteller_id = ?";
         if ($era) {
-            $sql .= ' AND q.era = ?';
+            $sql .= ' AND COALESCE(q.era, a.era) = ?';
             $params[] = $era;
         }
         $answers = all($sql . ' ORDER BY a.created_at DESC, a.id DESC LIMIT 200', $params);
@@ -213,7 +213,7 @@ return [
         require_user();
         $st = account_storyteller((int) $id);
         $answers = all(
-            "SELECT a.*, q.text AS question, q.era FROM answers a LEFT JOIN questions q ON q.id = a.question_id
+            "SELECT a.*, COALESCE(q.text, a.title) AS question, COALESCE(q.era, a.era) AS era FROM answers a LEFT JOIN questions q ON q.id = a.question_id
              WHERE a.storyteller_id = ? AND COALESCE(a.text_raw, '') <> '' ORDER BY a.created_at",
             [$st['id']]
         );
@@ -346,7 +346,7 @@ return [
         }
         view('answer', [
             'title' => 'Your questions', 'st' => $st, 'send' => $send,
-            'questions' => $questions, 'answered' => $answered,
+            'questions' => $questions, 'answered' => $answered, 'navToken' => $token,
         ], 'layout_teller');
     }],
 
@@ -377,24 +377,74 @@ return [
         $send = answer_send($token);
         $st = one('SELECT * FROM storytellers WHERE id = ?', [$send['storyteller_id']]);
         $qid = send_question_id($send, (int) post('question_id'));
-        $file = $_FILES['audio'] ?? null;
-        if (!$file || ($file['error'] ?? 1) !== UPLOAD_ERR_OK || $file['size'] > Answers::MAX_UPLOAD_BYTES) {
-            http_response_code(400);
-            echo json_encode(['error' => 'The recording did not upload. Please try again.']);
-            return;
+        voice_upload($st, $qid, (int) $send['id']);
+    }],
+
+    // ---------- Stories told without a question ----------
+
+    ['GET', '/a/(?<token>[a-f0-9]{32})/tell', function (string $token) {
+        $send = answer_send($token);
+        $st = one('SELECT * FROM storytellers WHERE id = ?', [$send['storyteller_id']]);
+        $_SESSION['storyteller_id'] = (int) $st['id'];
+        view('tell', ['title' => 'Tell a story', 'st' => $st, 'base' => '/a/' . $token, 'self' => true, 'navToken' => $token], 'layout_teller');
+    }],
+
+    ['POST', '/a/(?<token>[a-f0-9]{32})/tell', function (string $token) {
+        $send = answer_send($token);
+        $st = one('SELECT * FROM storytellers WHERE id = ?', [$send['storyteller_id']]);
+        save_free_story($st, '/a/' . $token . '/tell');
+        flash('Saved. Thank you for sharing that.');
+        redirect('/a/' . $token . '/stories');
+    }],
+
+    ['POST', '/a/(?<token>[a-f0-9]{32})/tell/voice', function (string $token) {
+        header('Content-Type: application/json');
+        $send = answer_send($token);
+        $st = one('SELECT * FROM storytellers WHERE id = ?', [$send['storyteller_id']]);
+        voice_upload($st, null, null, free_story_fields($st));
+    }],
+
+    ['GET', '/a/(?<token>[a-f0-9]{32})/stories', function (string $token) {
+        $send = answer_send($token);
+        $st = one('SELECT * FROM storytellers WHERE id = ?', [$send['storyteller_id']]);
+        $_SESSION['storyteller_id'] = (int) $st['id'];
+        $answers = all(
+            "SELECT a.*, COALESCE(q.text, a.title) AS question, COALESCE(q.era, a.era) AS era
+             FROM answers a LEFT JOIN questions q ON q.id = a.question_id
+             WHERE a.storyteller_id = ? ORDER BY a.created_at DESC, a.id DESC LIMIT 200",
+            [$st['id']]
+        );
+        $in = implode(',', array_map('intval', array_column($answers, 'id') ?: [0]));
+        $media = [];
+        foreach (all("SELECT * FROM media WHERE answer_id IN ($in)") as $m) {
+            $media[$m['answer_id']][] = $m;
         }
-        $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']) ?: '';
-        if (!Answers::isAudio($mime)) {
-            $mime = (string) ($file['type'] ?? '');
-        }
-        try {
-            $id = Answers::addVoice($st, $qid, (int) $send['id'], (string) file_get_contents($file['tmp_name']), $mime);
-        } catch (InvalidArgumentException $e) {
-            http_response_code(400);
-            echo json_encode(['error' => 'That recording format is not supported.']);
-            return;
-        }
-        echo json_encode(['ok' => true, 'answer_id' => $id]);
+        view('my_stories', [
+            'title' => 'My stories', 'st' => $st, 'answers' => $answers, 'media' => $media,
+            'overall' => Coverage::overall($st), 'navToken' => $token,
+        ], 'layout_teller');
+    }],
+
+    ['GET', '/storytellers/(?<id>\d+)/tell', function (string $id) {
+        $user = require_user();
+        $st = account_storyteller((int) $id);
+        $self = (int) $st['user_id'] === (int) $user['id'];
+        view('tell', ['title' => $self ? 'Tell a story' : 'Add a story', 'st' => $st, 'base' => '/storytellers/' . $st['id'], 'self' => $self]);
+    }],
+
+    ['POST', '/storytellers/(?<id>\d+)/tell', function (string $id) {
+        require_user();
+        $st = account_storyteller((int) $id);
+        save_free_story($st, '/storytellers/' . $st['id'] . '/tell');
+        flash('Saved.');
+        redirect('/storytellers/' . $st['id']);
+    }],
+
+    ['POST', '/storytellers/(?<id>\d+)/tell/voice', function (string $id) {
+        header('Content-Type: application/json');
+        require_user();
+        $st = account_storyteller((int) $id);
+        voice_upload($st, null, null, free_story_fields($st));
     }],
 
     ['POST', '/a/(?<token>[a-f0-9]{32})/more', function (string $token) {
@@ -442,6 +492,60 @@ function storyteller_input(): array
         'send_hour'  => max(0, min(23, (int) post('send_hour', '9'))),
         'frequency'  => in_array(post('frequency'), ['daily', 'every_other_day', 'weekly'], true) ? post('frequency') : 'daily',
     ];
+}
+
+/** Handle a recorded answer upload (JSON response). */
+function voice_upload(array $st, ?int $questionId, ?int $sendId, array $extra = []): void
+{
+    $file = $_FILES['audio'] ?? null;
+    if (!$file || ($file['error'] ?? 1) !== UPLOAD_ERR_OK || $file['size'] > Answers::MAX_UPLOAD_BYTES) {
+        http_response_code(400);
+        echo json_encode(['error' => 'The recording did not upload. Please try again.']);
+        return;
+    }
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']) ?: '';
+    if (!Answers::isAudio($mime)) {
+        $mime = (string) ($file['type'] ?? '');
+    }
+    try {
+        $id = Answers::addVoice($st, $questionId, $sendId, (string) file_get_contents($file['tmp_name']), $mime, $extra);
+    } catch (InvalidArgumentException) {
+        http_response_code(400);
+        echo json_encode(['error' => 'That recording format is not supported.']);
+        return;
+    }
+    echo json_encode(['ok' => true, 'answer_id' => $id]);
+}
+
+/** Title and chapter for a story told without a question. The age picks the chapter. */
+function free_story_fields(array $st): array
+{
+    $title = mb_substr(post('title'), 0, 190);
+    $age = (int) post('age');
+    $maxAge = Eras::age((int) $st['birth_year']);
+    return [
+        'title' => $title !== '' ? $title : null,
+        'era'   => $age > 0 && $age <= $maxAge ? Eras::forAge($age) : 'whole_life',
+    ];
+}
+
+function save_free_story(array $st, string $backTo): int
+{
+    $text = mb_substr(post('text'), 0, 60000);
+    $photo = $_FILES['photo'] ?? null;
+    $hasPhoto = $photo && ($photo['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK;
+    if ($text === '' && !$hasPhoto) {
+        flash('Write a few words first, or record your voice.');
+        redirect($backTo);
+    }
+    $id = Answers::addText($st, null, null, 'web', $text, 1.0, free_story_fields($st));
+    if ($hasPhoto && $photo['size'] <= Answers::MAX_UPLOAD_BYTES) {
+        $mime = (new finfo(FILEINFO_MIME_TYPE))->file($photo['tmp_name']) ?: '';
+        if (Answers::isImage($mime)) {
+            Answers::addImage($id, (int) $st['id'], (string) file_get_contents($photo['tmp_name']), $mime, (string) $photo['name']);
+        }
+    }
+    return $id;
 }
 
 function hour_label(int $h): string

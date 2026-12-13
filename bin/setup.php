@@ -24,6 +24,8 @@ function add_column(string $table, string $column, string $ddl): void
 }
 add_column('users', 'signup_for', "signup_for ENUM('self','family') NOT NULL DEFAULT 'family' AFTER role");
 add_column('storytellers', 'user_id', 'user_id INT UNSIGNED NULL AFTER account_id');
+add_column('answers', 'title', 'title VARCHAR(190) NULL AFTER channel');
+add_column('answers', 'era', 'era VARCHAR(32) NULL AFTER title');
 
 echo "Schema OK\n";
 

@@ -40,7 +40,9 @@
       status.textContent = 'Saving your recording...';
       var fd = new FormData();
       fd.append('_csrf', csrf);
-      fd.append('question_id', box.dataset.question);
+      if (box.dataset.question) fd.append('question_id', box.dataset.question);
+      var scope = box.closest('section') || document;
+      scope.querySelectorAll('[data-voice-field]').forEach(function (f) { if (f.value) fd.append(f.name, f.value); });
       fd.append('audio', blob, 'recording');
       fetch(box.dataset.url, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf } })
         .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })

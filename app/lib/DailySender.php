@@ -129,7 +129,7 @@ final class DailySender
         $text = $gentle
             ? "Hi $first,\n\nJust one today, and a sentence or two is plenty:\n\n{$questions[0]['text']}\n\nReply to this email with your answer, or answer online or by voice: $link\n"
             : "Hi $first,\n\nPick one (or more) and reply to this email. Start your answer with the question's number so we know which one it's for.\n\n"
-              . implode("\n\n", $lines) . "\n\nPrefer to talk? Record your answer here: $link\n";
+              . implode("\n\n", $lines) . "\n\nPrefer to talk? Record your answer here: $link\n\nSomething else on your mind? Tell any story: $link/tell\n";
 
         Mailer::send($st['email'], $subject, $html, $text, ['reply_to' => self::replyAddress($send), 'tag' => 'daily']);
     }

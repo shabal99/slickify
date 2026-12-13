@@ -1,0 +1,28 @@
+<h1>My stories</h1>
+<p class="lede"><?= count($answers) ?> so far. Your story is <strong><?= (int) $overall ?>%</strong> told.</p>
+<progress class="bar" value="<?= (int) $overall ?>" max="100"></progress>
+
+<?php if (!$answers): ?>
+  <div class="card centre">
+    <p>Nothing here yet. Answer one of <a href="/a/<?= e($navToken) ?>">today's questions</a>, or <a href="/a/<?= e($navToken) ?>/tell">tell any story you like</a>.</p>
+  </div>
+<?php endif; ?>
+
+<?php foreach ($answers as $a): $aid = (int) $a['id']; ?>
+  <article class="card answer">
+    <p class="meta">
+      <?= e($a['era'] ? Eras::label($a['era']) : 'Unsorted') ?>
+      · <?= e(date('M j, Y', strtotime($a['created_at'] . ' UTC'))) ?>
+    </p>
+    <?php if ($a['question']): ?><h3><?= e($a['question']) ?></h3><?php endif; ?>
+    <?php foreach ($media[$aid] ?? [] as $m): ?>
+      <?php if ($m['kind'] === 'audio'): ?>
+        <audio controls preload="none" src="/media/<?= (int) $m['id'] ?>"></audio>
+      <?php elseif ($m['kind'] === 'image'): ?>
+        <img class="photo" src="/media/<?= (int) $m['id'] ?>" alt="Photo shared with this story" loading="lazy">
+      <?php endif; ?>
+    <?php endforeach; ?>
+    <?php if ($a['transcript_status'] === 'pending'): ?><p class="muted">Turning your recording into text...</p><?php endif; ?>
+    <?php if ($a['text_raw']): ?><div class="story-text"><?= nl2br(e($a['text_raw'])) ?></div><?php endif; ?>
+  </article>
+<?php endforeach; ?>

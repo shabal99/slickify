@@ -103,6 +103,8 @@ CREATE TABLE IF NOT EXISTS answers (
   question_id INT UNSIGNED NULL,
   send_id INT UNSIGNED NULL,
   channel ENUM('email','web','voice') NOT NULL,
+  title VARCHAR(190) NULL,
+  era VARCHAR(32) NULL,
   text_raw MEDIUMTEXT NULL,
   audio_path VARCHAR(255) NULL,
   transcript_status ENUM('none','pending','done','failed') NOT NULL DEFAULT 'none',

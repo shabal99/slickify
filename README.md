@@ -57,8 +57,9 @@ tests/e2e.php   end-to-end test (needs a local server and mail_driver = log)
    chmod 640 config.php
    ```
 6. **Upload limits** (voice notes up to 25 MB): in the site's PHP settings set `upload_max_filesize = 30M` and `post_max_size = 32M`.
-7. **SSL:** issue the certificate in CyberPanel. If it fails, it's the known vhost issue: the `.well-known/acme-challenge` context points at the example folder. Patch it to the real web root, restart LiteSpeed and use `certbot certonly --webroot`.
-8. **Cron** (as the site user):
+7. **Rewrite rules:** OpenLiteSpeed reads `public/.htaccess` only at startup. After the first upload (or any change to it), run `/usr/local/lsws/bin/lswsctrl restart`. If `/login` still returns 404, paste the same four lines into CyberPanel > Websites > slickify.com > Rewrite Rules.
+8. **SSL:** issue the certificate in CyberPanel. If it fails, it's the known vhost issue: the `.well-known/acme-challenge` context points at the example folder. Patch it to the real web root, restart LiteSpeed and use `certbot certonly --webroot`.
+9. **Cron** (as the site user):
    ```
    */5 * * * * php /home/slickify.com/app/cron/run.php >> /home/slickify.com/app/storage/logs/cron-out.log 2>&1
    ```

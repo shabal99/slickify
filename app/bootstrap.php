@@ -28,7 +28,7 @@ spl_autoload_register(function (string $class): void {
 
 require ROOT . '/app/helpers.php';
 
-foreach (['uploads', 'logs', 'mail'] as $dir) {
+foreach (['uploads', 'logs', 'mail', 'sessions'] as $dir) {
     $path = storage_path($dir);
     if (!is_dir($path)) {
         mkdir($path, 0750, true);

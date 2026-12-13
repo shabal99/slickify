@@ -144,18 +144,33 @@ function flash(?string $message = null): ?string
 
 // ---------- Sessions, CSRF, auth ----------
 
+const SESSION_DAYS = 30;
+
+/**
+ * Sessions last 30 days from the last visit: every page load pushes the expiry out again.
+ * They're stored in storage/sessions so the server's default clean-up (about 24 minutes) can't end them early.
+ */
 function start_session(): void
 {
+    $lifetime = SESSION_DAYS * 86400;
     $secure = str_starts_with((string) config('app_url'), 'https://');
+    ini_set('session.gc_maxlifetime', (string) $lifetime);
+    ini_set('session.gc_probability', '1');
+    ini_set('session.gc_divisor', '100');
+    ini_set('session.use_strict_mode', '1');
+    session_save_path(storage_path('sessions'));
     session_name('slk');
-    session_set_cookie_params([
-        'lifetime' => 60 * 60 * 24 * 30,
-        'path'     => '/',
-        'secure'   => $secure,
-        'httponly' => true,
-        'samesite' => 'Lax',
-    ]);
+    $params = ['path' => '/', 'secure' => $secure, 'httponly' => true, 'samesite' => 'Lax'];
+    session_set_cookie_params(['lifetime' => $lifetime] + $params);
     session_start();
+
+    if (isset($_SESSION['last_seen']) && time() - (int) $_SESSION['last_seen'] > $lifetime) {
+        $_SESSION = [];
+        session_regenerate_id(true);
+    }
+    $_SESSION['last_seen'] = time();
+    // Renew the cookie on every visit so it only expires after 30 days of no activity.
+    setcookie(session_name(), session_id(), ['expires' => time() + $lifetime] + $params);
 }
 
 function csrf_token(): string

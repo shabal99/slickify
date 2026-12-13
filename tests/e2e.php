@@ -37,7 +37,7 @@ function http(string $method, string $path, array|string|null $body = null, stri
     curl_close($ch);
     $head = substr($raw, 0, $hsize);
     preg_match('/^Location:\s*(.+)$/mi', $head, $m);
-    return ['status' => $status, 'body' => substr($raw, $hsize), 'location' => trim($m[1] ?? '')];
+    return ['status' => $status, 'body' => substr($raw, $hsize), 'location' => trim($m[1] ?? ''), 'head' => $head];
 }
 
 function csrf_from(string $html): string
@@ -154,6 +154,41 @@ $r = http('POST', '/a/' . $send['token'] . '/answer', ['_csrf' => $csrf, 'questi
 check($r['status'] === 404, 'cannot answer a question that is not in this send');
 $r = http('POST', '/a/' . $send['token'] . '/more', ['_csrf' => $csrf], 'mom');
 check($r['status'] === 302 && preg_match('#/a/[a-f0-9]{32}$#', $r['location']) === 1 && !str_contains($r['location'], $send['token']), '"more questions" makes a new set');
+
+echo "Signed in for 30 days from the last visit\n";
+$r = http('GET', '/dashboard');
+preg_match('/Set-Cookie:\s*slk=[^;]+;.*expires=([^;]+);/i', $r['head'], $cm);
+$exp = isset($cm[1]) ? strtotime($cm[1]) : 0;
+check($exp > time() + 29 * 86400 && $exp <= time() + 30 * 86400 + 60, 'each visit pushes the sign-in out to 30 days from now');
+check(count(glob(storage_path('sessions/sess_*'))) > 0, "sessions are kept in the app's own folder, not cleared after 24 minutes");
+
+echo "Forwarded question emails\n";
+$r = http('GET', '/a/' . $send['token'], null, 'fwd');
+check($r['status'] === 200 && str_contains($r['body'], 'Hi Margaret'), 'a forwarded link can still answer questions');
+$r = http('GET', '/a/' . $send['token'] . '/stories', null, 'fwd');
+check(str_contains($r['body'], 'Your stories are private') && !str_contains($r['body'], 'snowstorm'), 'but My stories asks for sign-in instead of showing her stories');
+check(str_contains($r['body'], 'm**@example.com'), 'the sign-in email address is partly hidden');
+check(str_contains(http('GET', '/a/' . $send['token'] . '/family', null, 'fwd')['body'], 'Your stories are private'), 'Family page needs sign-in too');
+$fcsrf = csrf_from(http('GET', '/a/' . $send['token'], null, 'fwd')['body']);
+check(http('POST', '/a/' . $send['token'] . '/family/invite', ['_csrf' => $fcsrf, 'name' => 'Intruder', 'email' => 'intruder@example.com'], 'fwd')['status'] === 403
+    && one("SELECT id FROM users WHERE email = 'intruder@example.com'") === null, 'a forwarded link cannot invite anyone');
+check(http('POST', '/a/' . $send['token'] . "/stories/{$byPos[1]['id']}/delete", ['_csrf' => $fcsrf], 'fwd')['status'] === 403, 'a forwarded link cannot delete a story');
+check(http('GET', '/media/' . one("SELECT id FROM media WHERE kind = 'image'")['id'], null, 'fwd')['status'] === 403, 'a forwarded link cannot load her photos');
+array_map('unlink', glob(storage_path('mail/*.json')));
+http('POST', '/a/' . $send['token'] . '/signin', ['_csrf' => $fcsrf, 'next' => '/a/' . $send['token'] . '/family'], 'fwd');
+check(last_mail('mom@example.com', 'sign-in') !== null && count(glob(storage_path('mail/*.json'))) === 1, 'the sign-in link goes only to her own email');
+
+// Mom signs in properly (in her own browser)
+$mcsrf = csrf_from(http('GET', '/a/' . $send['token'], null, 'mom')['body']);
+array_map('unlink', glob(storage_path('mail/*.json')));
+http('POST', '/a/' . $send['token'] . '/signin', ['_csrf' => $mcsrf, 'next' => '/a/' . $send['token'] . '/stories'], 'mom');
+preg_match('#http://localhost:8080(/t/[a-f0-9]{64})#', last_mail('mom@example.com', 'sign-in')['text'], $tm);
+$r = http('GET', $tm[1], null, 'mom');
+check($r['status'] === 302 && str_ends_with($r['location'], '/a/' . $send['token'] . '/stories'), 'her sign-in link takes her straight back to My stories');
+check(http('GET', $tm[1], null, 'mom2')['status'] === 403, 'the sign-in link works only once');
+$r = http('GET', '/a/' . $send['token'] . '/stories', null, 'mom');
+check(str_contains($r['body'], 'My stories') && !str_contains($r['body'], 'Your stories are private'), 'once signed in, she sees her stories');
+check(http('GET', '/a/' . $send['token'] . '/stories', null, 'fwd')['status'] === 200 && str_contains(http('GET', '/a/' . $send['token'] . '/stories', null, 'fwd')['body'], 'Your stories are private'), 'the forwarded browser is still locked out');
 
 echo "Stories told without a question\n";
 $r = http('GET', '/a/' . $send['token'], null, 'mom');

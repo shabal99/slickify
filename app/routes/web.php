@@ -390,7 +390,6 @@ return [
     ['GET', '/a/(?<token>[a-f0-9]{32})', function (string $token) {
         $send = answer_send($token);
         $st = one('SELECT * FROM storytellers WHERE id = ?', [$send['storyteller_id']]);
-        $_SESSION['storyteller_id'] = (int) $st['id'];
         $questions = Answers::sendQuestions((int) $send['id']);
         $answered = [];
         foreach (all('SELECT question_id, COUNT(*) c FROM answers WHERE send_id = ? GROUP BY question_id', [$send['id']]) as $r) {
@@ -437,7 +436,6 @@ return [
     ['GET', '/a/(?<token>[a-f0-9]{32})/tell', function (string $token) {
         $send = answer_send($token);
         $st = one('SELECT * FROM storytellers WHERE id = ?', [$send['storyteller_id']]);
-        $_SESSION['storyteller_id'] = (int) $st['id'];
         view('tell', ['title' => 'Tell a story', 'st' => $st, 'base' => '/a/' . $token, 'self' => true, 'navToken' => $token], 'layout_teller');
     }],
 
@@ -459,7 +457,7 @@ return [
     ['GET', '/a/(?<token>[a-f0-9]{32})/stories', function (string $token) {
         $send = answer_send($token);
         $st = one('SELECT * FROM storytellers WHERE id = ?', [$send['storyteller_id']]);
-        $_SESSION['storyteller_id'] = (int) $st['id'];
+        require_teller_signin($st, $token);
         $answers = all(
             "SELECT a.*, COALESCE(q.text, a.title) AS question, COALESCE(q.era, a.era) AS era, u.name AS added_by_name
              FROM answers a LEFT JOIN questions q ON q.id = a.question_id LEFT JOIN users u ON u.id = a.added_by
@@ -477,9 +475,33 @@ return [
         ], 'layout_teller');
     }],
 
+    // Storyteller sign-in: the link only ever goes to the storyteller's own email address.
+    ['POST', '/a/(?<token>[a-f0-9]{32})/signin', function (string $token) {
+        [, $st] = teller($token);
+        if (rate_limited('teller-signin:' . $st['id'], 5, 3600)) {
+            abort(429, 'Too many sign-in emails requested. Please wait a while and try again.');
+        }
+        $next = post('next');
+        $next = preg_match('#^/a/' . $token . '(/[a-z0-9/]*)?$#', $next) ? $next : '/a/' . $token . '/stories';
+        Auth::sendTellerLink($st, $next);
+        view('teller_check_email', ['title' => 'Check your email', 'st' => $st, 'navToken' => $token], 'layout_teller');
+    }],
+
+    ['GET', '/t/(?<token>[a-f0-9]{64})', function (string $token) {
+        $found = Auth::consumeTeller($token);
+        if (!$found) {
+            abort(403, 'That sign-in link has expired or was already used. Open any Slickify email and tap My stories to get a new one.');
+        }
+        [$stId, $next] = $found;
+        session_regenerate_id(true);
+        $_SESSION['storyteller_id'] = $stId;
+        redirect(str_starts_with($next, '/a/') ? $next : '/');
+    }],
+
     // Family: the storyteller decides who can read and add to their story.
     ['GET', '/a/(?<token>[a-f0-9]{32})/family', function (string $token) {
         [, $st] = teller($token);
+        require_teller_signin($st, $token);
         $members = array_values(array_filter(
             all('SELECT * FROM users WHERE account_id = ? ORDER BY role DESC, id', [$st['account_id']]),
             fn ($u) => can_see($u, $st)
@@ -489,6 +511,7 @@ return [
 
     ['POST', '/a/(?<token>[a-f0-9]{32})/family/invite', function (string $token) {
         [, $st] = teller($token);
+        require_teller_signin($st, $token);
         if (rate_limited('invite:' . $st['id'], 20, 86400)) {
             abort(429, 'That is a lot of invitations for one day. Please try again tomorrow.');
         }
@@ -500,6 +523,7 @@ return [
 
     ['POST', '/a/(?<token>[a-f0-9]{32})/family/(?<uid>\d+)/remove', function (string $token, string $uid) {
         [, $st] = teller($token);
+        require_teller_signin($st, $token);
         $member = one("SELECT * FROM users WHERE id = ? AND account_id = ? AND role = 'family'", [(int) $uid, $st['account_id']]);
         if ($member && (int) $member['id'] !== (int) ($st['user_id'] ?? 0)) {
             q('DELETE FROM storyteller_access WHERE storyteller_id = ? AND user_id = ?', [$st['id'], $member['id']]);
@@ -515,12 +539,14 @@ return [
     // Editing: only the storyteller edits their own words. The original wording is kept.
     ['GET', '/a/(?<token>[a-f0-9]{32})/stories/(?<aid>\d+)/edit', function (string $token, string $aid) {
         [, $st] = teller($token);
+        require_teller_signin($st, $token);
         $a = own_answer($st, (int) $aid);
         view('edit_story', ['title' => 'Edit your story', 'a' => $a, 'action' => "/a/$token/stories/{$a['id']}/edit", 'back' => "/a/$token/stories", 'navToken' => $token], 'layout_teller');
     }],
 
     ['POST', '/a/(?<token>[a-f0-9]{32})/stories/(?<aid>\d+)/edit', function (string $token, string $aid) {
         [, $st] = teller($token);
+        require_teller_signin($st, $token);
         save_story_edit(own_answer($st, (int) $aid));
         flash('Saved your changes.');
         redirect('/a/' . $token . '/stories');
@@ -528,6 +554,7 @@ return [
 
     ['POST', '/a/(?<token>[a-f0-9]{32})/stories/(?<aid>\d+)/delete', function (string $token, string $aid) {
         [, $st] = teller($token);
+        require_teller_signin($st, $token);
         $a = one('SELECT * FROM answers WHERE id = ? AND storyteller_id = ?', [(int) $aid, $st['id']]);
         if (!$a) {
             abort(404);
@@ -687,12 +714,34 @@ function save_free_story(array $st, string $backTo, ?int $addedBy = null): int
 }
 
 /** The send and storyteller behind an answer link. Signs the storyteller in for media and their own pages. */
+/** The send and storyteller behind a question link. A question link alone only lets someone answer. */
 function teller(string $token): array
 {
     $send = answer_send($token);
     $st = one('SELECT * FROM storytellers WHERE id = ?', [$send['storyteller_id']]);
-    $_SESSION['storyteller_id'] = (int) $st['id'];
     return [$send, $st];
+}
+
+/** Is this browser signed in as this storyteller (by their emailed sign-in link, or as their own account)? */
+function teller_signed_in(array $st): bool
+{
+    $user = current_user();
+    return (int) ($_SESSION['storyteller_id'] ?? 0) === (int) $st['id']
+        || ($user && (int) ($st['user_id'] ?? 0) === (int) $user['id']);
+}
+
+/** My stories, editing and Family need the storyteller signed in, so a forwarded question email can't be used for them. */
+function require_teller_signin(array $st, string $token): void
+{
+    if (teller_signed_in($st)) {
+        return;
+    }
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
+        abort(403, 'Please sign in to make changes to your stories.');
+    }
+    view('teller_signin', ['title' => 'Sign in to your stories', 'st' => $st, 'navToken' => $token,
+        'next' => parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH)], 'layout_teller');
+    exit;
 }
 
 /** A story the storyteller told themselves (not one family added for them). */

@@ -13,7 +13,7 @@ This is the Phase 1 MVP from the product spec: plain PHP 8.1+ and MySQL/MariaDB,
 - **Gentle mode:** after 3 unanswered sends, the next email has just one easy question.
 - **Stalled alert:** after 14 quiet days the owner is told once, so someone can nudge in person.
 - **Email replies:** each send has its own reply address (`<token>@reply.slickify.com`). Replies are cleaned (quoted history, signatures, "Sent from my iPhone") and split by number ("1.", "2)", "Q3:", a bare "2" on its own line). Unnumbered replies are matched by keywords and flagged so the owner can fix the match. Photo and audio attachments are saved.
-- **Answer page:** from the email link, no login. Type, add a photo, or record in the browser. "Give me more questions" for motivated days.
+- **Answer page:** from the email link, no login. A question link only lets someone answer or tell a story, so a forwarded email can't do more. My stories, editing and Family ask the storyteller to sign in with a link sent to their own email. Type, add a photo, or record in the browser. "Give me more questions" for motivated days.
 - **AI follow-ups:** after each story (answered or told freely) the AI suggests up to two follow-up questions about what it left open. For a family member they wait on the story page for the owner to edit, approve or dismiss; your own go straight into the queue. Approved follow-ups go out in the next emails. Uses the OpenAI key and `ai.model` (default `gpt-5.6-luna`); set `ai.followups` to false to turn off.
 - **Transcription:** audio is always kept; a background job transcribes it. Without an API key, the audio is still playable.
 - **Who can do what:** the storyteller can view everything, edit or delete what they wrote (the first version is kept), and invite or remove family from their own Family page. Family can read, react, comment, suggest questions and add stories on the storyteller's behalf, credited to them. Nobody else can change the storyteller's words. The account owner manages the schedule and settings, and sets who sees whose stories (Account > Who sees whose stories; everyone sees everyone by default). People a storyteller invites see only that storyteller, and a storyteller can remove anyone from their own stories.
@@ -97,6 +97,7 @@ With `mail_driver = 'log'`, every email is written to `storage/mail/` as JSON, i
 - Strict Content Security Policy (no inline scripts or styles), `X-Frame-Options: DENY`, `nosniff`.
 - Session cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` when `app_url` is https.
 - Sign-in links are stored as SHA-256 hashes, expire in 30 minutes and work once. Sign-in and signup are rate limited.
+- Sessions last 30 days from the last visit (renewed on every page load) and are stored in `storage/sessions`, so the server's default 24-minute clean-up doesn't sign people out.
 - Uploads are stored outside the web root under random names and served only to the family or the storyteller.
 - The inbound webhook requires the shared key.
 

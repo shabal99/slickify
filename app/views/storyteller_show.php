@@ -21,7 +21,7 @@ $catLabel = ['fact' => 'Fact', 'story' => 'Story', 'view' => 'View on life'];
   <aside>
     <section class="card">
       <h2><?= (int) $overall ?>% told</h2>
-      <p class="muted">Each chapter fills up as <?= e($first) ?> answers. Questions lean toward the thinnest chapters.</p>
+      <p class="muted">Each chapter fills up as <?= $isSelf ? 'you answer' : e($first) . ' answers' ?>. Questions lean toward the thinnest chapters.</p>
       <ul class="coverage">
         <?php foreach ($coverage as $row): ?>
           <li class="<?= $filterEra === $row['era'] ? 'active' : '' ?>">
@@ -37,11 +37,16 @@ $catLabel = ['fact' => 'Fact', 'story' => 'Story', 'view' => 'View on life'];
     </section>
 
     <section class="card" id="suggest">
-      <h2>Ask <?= e($first) ?> something</h2>
-      <p class="muted">A question you've always wanted to ask. It goes into an upcoming email.</p>
+      <?php if ($isSelf): ?>
+        <h2>Add your own question</h2>
+        <p class="muted">Something you want to make sure you write about. It goes into an upcoming email.</p>
+      <?php else: ?>
+        <h2>Ask <?= e($first) ?> something</h2>
+        <p class="muted">A question you've always wanted to ask. It goes into an upcoming email.</p>
+      <?php endif; ?>
       <form method="post" action="/storytellers/<?= (int) $st['id'] ?>/questions">
         <?= csrf_field() ?>
-        <label>Question <textarea name="text" rows="3" maxlength="500" required placeholder="How did you and Dad really meet?"></textarea></label>
+        <label>Question <textarea name="text" rows="3" maxlength="500" required placeholder="<?= $isSelf ? 'The summer we drove to the coast' : 'How did you and Dad really meet?' ?>"></textarea></label>
         <div class="row">
           <label>Type
             <select name="category">
@@ -73,7 +78,7 @@ $catLabel = ['fact' => 'Fact', 'story' => 'Story', 'view' => 'View on life'];
     <?php if (!$answers): ?>
       <div class="card centre">
         <h2>No stories yet</h2>
-        <p><?= $filterEra ? 'Nothing from this chapter yet.' : 'Answers will show up here as soon as ' . e($first) . ' replies.' ?></p>
+        <p><?= $filterEra ? 'Nothing from this chapter yet.' : ($isSelf ? 'Your answers will show up here as soon as you reply.' : 'Answers will show up here as soon as ' . e($first) . ' replies.') ?></p>
       </div>
     <?php endif; ?>
 

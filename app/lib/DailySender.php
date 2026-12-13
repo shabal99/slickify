@@ -150,7 +150,8 @@ final class DailySender
             return;
         }
         $first = first_name($st['name']);
-        foreach (all("SELECT * FROM users WHERE account_id = ? AND role = 'owner'", [$st['account_id']]) as $owner) {
+        $owners = all("SELECT * FROM users WHERE account_id = ? AND role = 'owner' AND id <> ?", [$st['account_id'], (int) ($st['user_id'] ?? 0)]);
+        foreach ($owners as $owner) {
             $html = Mailer::layout(render_partial('emails/stalled', ['first' => $first, 'link' => url('/storytellers/' . $st['id'])]));
             $text = "$first hasn't answered a question in two weeks. That's normal, and a quick phone call or visit usually gets things going again. "
                 . "You could also switch to fewer emails or suggest a question you know they'd enjoy: " . url('/storytellers/' . $st['id']);

@@ -10,6 +10,21 @@ foreach (array_filter(array_map('trim', explode(';', $schema))) as $stmt) {
         db()->exec($stmt);
     }
 }
+// Columns added after the first release (CREATE TABLE IF NOT EXISTS won't add them to existing tables).
+function add_column(string $table, string $column, string $ddl): void
+{
+    $exists = one(
+        'SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?',
+        [$table, $column]
+    );
+    if (!$exists) {
+        db()->exec("ALTER TABLE $table ADD COLUMN $ddl");
+        echo "Added $table.$column\n";
+    }
+}
+add_column('users', 'signup_for', "signup_for ENUM('self','family') NOT NULL DEFAULT 'family' AFTER role");
+add_column('storytellers', 'user_id', 'user_id INT UNSIGNED NULL AFTER account_id');
+
 echo "Schema OK\n";
 
 function add_question(string $text, string $category, string $era, string $type = 'library', ?int $minAge = null): bool

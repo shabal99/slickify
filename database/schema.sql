@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS users (
   email VARCHAR(190) NOT NULL,
   name VARCHAR(190) NOT NULL DEFAULT '',
   role ENUM('owner','family') NOT NULL DEFAULT 'family',
+  signup_for ENUM('self','family') NOT NULL DEFAULT 'family',
   wants_digest TINYINT(1) NOT NULL DEFAULT 1,
   last_digest_at DATETIME NULL,
   last_login_at DATETIME NULL,
@@ -38,6 +39,7 @@ CREATE TABLE IF NOT EXISTS login_tokens (
 CREATE TABLE IF NOT EXISTS storytellers (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   account_id INT UNSIGNED NOT NULL,
+  user_id INT UNSIGNED NULL,
   name VARCHAR(190) NOT NULL,
   email VARCHAR(190) NOT NULL,
   birth_year SMALLINT UNSIGNED NOT NULL,

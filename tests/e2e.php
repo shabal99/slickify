@@ -248,6 +248,34 @@ check(last_mail('josh@example.com', 'invited you') !== null, 'invite email sent'
 $fam = one("SELECT * FROM users WHERE email = 'josh@example.com'");
 check($fam && $fam['role'] === 'family', 'family member added');
 
+echo "Signing up for yourself\n";
+$r = http('GET', '/signup', null, 'self');
+check(str_contains($r['body'], 'Who is this for?'), 'signup asks who it is for');
+http('POST', '/signup', ['_csrf' => csrf_from($r['body']), 'for' => 'self', 'name' => 'Pat Self', 'email' => 'pat@example.com'], 'self');
+$mail = last_mail('pat@example.com', 'sign-in');
+check($mail !== null && str_contains($mail['text'], 'your life story'), 'welcome email is worded for yourself');
+preg_match('#http://localhost:8080(/auth/[a-f0-9]{64})#', $mail['text'] ?? '', $m);
+$r = http('GET', $m[1] ?? '/auth/x', null, 'self');
+$r = http('GET', '/storytellers/new', null, 'self');
+check(str_contains($r['body'], 'Set up your life story') && str_contains($r['body'], 'value="pat@example.com"'), 'setup page is worded for you, with your email filled in');
+$r = http('POST', '/storytellers', ['_csrf' => csrf_from($r['body']), 'for' => 'self', 'name' => 'Pat Self', 'email' => 'pat@example.com',
+    'birth_year' => '1972', 'timezone' => 'America/Edmonton', 'send_hour' => '8', 'frequency' => 'daily'], 'self');
+$selfSt = one("SELECT s.*, u.id AS uid FROM storytellers s JOIN users u ON u.email = 'pat@example.com' WHERE s.email = 'pat@example.com'");
+check($selfSt && (int) $selfSt['user_id'] === (int) $selfSt['uid'], 'storyteller is linked to your own account');
+$r = http('GET', '/storytellers/' . $selfSt['id'], null, 'self');
+check(str_contains($r['body'], 'Add your own question'), 'story page speaks to you, not about you');
+$r = http('GET', '/storytellers/new', null, 'self');
+check(str_contains($r['body'], 'Who is telling their story?'), 'adding a second storyteller defaults to a family member');
+DailySender::send($selfSt, 'daily');
+Answers::addText($selfSt, null, null, 'web', 'My own story');
+q('UPDATE storytellers SET last_answer_at = ?, stalled_alert_at = NULL WHERE id = ?', [gmdate('Y-m-d H:i:s', time() - 15 * 86400), $selfSt['id']]);
+array_map('unlink', glob(storage_path('mail/*.json')));
+DailySender::checkStalled(one('SELECT * FROM storytellers WHERE id = ?', [$selfSt['id']]));
+check(last_mail('pat@example.com', 'quiet') === null, 'no "you have been quiet" alert sent to yourself');
+q("UPDATE users SET last_digest_at = ? WHERE email = 'pat@example.com'", [gmdate('Y-m-d H:i:s', time() - 8 * 86400)]);
+Digest::runDue();
+check(last_mail('pat@example.com', 'this week') === null, 'no digest of your own stories sent back to you');
+
 echo "Reply parser edge cases\n";
 $q3 = [1 => ['text' => 'Where were you born?'], 2 => ['text' => 'Tell me about your first car.'], 3 => ['text' => 'What do you believe in?']];
 $p = ReplyParser::split("My first car was a blue Ford Pinto that never started in the cold.", $q3);

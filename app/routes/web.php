@@ -17,6 +17,7 @@ return [
     ['POST', '/signup', function () {
         $name = mb_substr(post('name'), 0, 190);
         $email = mb_strtolower(post('email'));
+        $for = post('for') === 'self' ? 'self' : 'family';
         if ($name === '' || !valid_email($email)) {
             flash('Please enter your name and a valid email address.');
             redirect('/signup');
@@ -28,10 +29,12 @@ return [
         if (!$user) {
             db()->beginTransaction();
             $accountId = insert('accounts', ['name' => first_name($name) . "'s family"]);
-            $userId = insert('users', ['account_id' => $accountId, 'email' => $email, 'name' => $name, 'role' => 'owner']);
+            $userId = insert('users', ['account_id' => $accountId, 'email' => $email, 'name' => $name, 'role' => 'owner', 'signup_for' => $for]);
             db()->commit();
             $user = one('SELECT * FROM users WHERE id = ?', [$userId]);
-            Auth::sendLoginEmail($user, 'Welcome to Slickify. Click below to set up the first storyteller.');
+            Auth::sendLoginEmail($user, $for === 'self'
+                ? 'Welcome to Slickify. Click below to finish setting up your life story.'
+                : 'Welcome to Slickify. Click below to set up the first storyteller.');
         } else {
             Auth::sendLoginEmail($user);
         }
@@ -92,16 +95,31 @@ return [
     }],
 
     ['GET', '/storytellers/new', function () {
-        require_owner();
-        view('storyteller_form', ['title' => 'Add a storyteller', 'st' => null]);
+        $user = require_owner();
+        $hasSelf = (bool) one('SELECT id FROM storytellers WHERE user_id = ?', [$user['id']]);
+        $for = $_GET['for'] ?? $user['signup_for'];
+        $self = $for === 'self' && !$hasSelf;
+        view('storyteller_form', [
+            'title'   => $self ? 'Set up your life story' : 'Add a storyteller',
+            'st'      => null,
+            'self'    => $self,
+            'hasSelf' => $hasSelf,
+            'user'    => $user,
+        ]);
     }],
 
     ['POST', '/storytellers', function () {
         $user = require_owner();
         $data = storyteller_input();
         $data['account_id'] = $user['account_id'];
+        $self = post('for') === 'self' && !one('SELECT id FROM storytellers WHERE user_id = ?', [$user['id']]);
+        if ($self) {
+            $data['user_id'] = $user['id'];
+        }
         $id = insert('storytellers', $data);
-        flash('Added ' . first_name($data['name']) . '. The first questions go out at ' . hour_label((int) $data['send_hour']) . ' their time. You can also send the first set now.');
+        flash($self
+            ? "You're set. Your first questions arrive at " . hour_label((int) $data['send_hour']) . '. Or send the first set now.'
+            : 'Added ' . first_name($data['name']) . '. The first questions go out at ' . hour_label((int) $data['send_hour']) . ' their time. You can also send the first set now.');
         redirect('/storytellers/' . $id);
     }],
 
@@ -135,6 +153,7 @@ return [
         view('storyteller_show', [
             'title'         => $st['name'],
             'user'          => $user,
+            'isSelf'        => (int) $st['user_id'] === (int) $user['id'],
             'st'            => $st,
             'answers'       => $answers,
             'media'         => $media,
@@ -150,7 +169,7 @@ return [
     ['GET', '/storytellers/(?<id>\d+)/settings', function (string $id) {
         require_owner();
         $st = account_storyteller((int) $id);
-        view('storyteller_form', ['title' => 'Settings for ' . $st['name'], 'st' => $st]);
+        view('storyteller_form', ['title' => 'Settings', 'st' => $st, 'self' => (int) $st['user_id'] === (int) current_user()['id'], 'hasSelf' => true, 'user' => current_user()]);
     }],
 
     ['POST', '/storytellers/(?<id>\d+)/settings', function (string $id) {
@@ -413,7 +432,7 @@ function storyteller_input(): array
     }
     if ($errors) {
         flash('Please add ' . implode(', ', $errors) . '.');
-        redirect($_SERVER['REQUEST_URI'] === '/storytellers' ? '/storytellers/new' : $_SERVER['REQUEST_URI']);
+        redirect($_SERVER['REQUEST_URI'] === '/storytellers' ? '/storytellers/new?for=' . (post('for') === 'self' ? 'self' : 'family') : $_SERVER['REQUEST_URI']);
     }
     return [
         'name'       => $name,

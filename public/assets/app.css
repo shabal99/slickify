@@ -44,6 +44,9 @@ textarea { resize: vertical; font-family: var(--serif); font-size: 1.05rem; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 label.check { display: flex; gap: 10px; align-items: center; font-weight: normal; }
 label.check input { width: auto; margin: 0; }
+fieldset.choice { border: 0; padding: 0; margin: 0 0 14px; }
+fieldset.choice legend { font-weight: 600; font-size: .95rem; margin-bottom: 6px; }
+fieldset.choice label.check { margin-bottom: 8px; }
 label.file input { border: none; padding: 6px 0; background: none; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 

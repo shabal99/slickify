@@ -128,8 +128,8 @@ return [
         $st = account_storyteller((int) $id);
         $era = isset($_GET['era']) && isset(Eras::ALL[$_GET['era']]) ? $_GET['era'] : null;
         $params = [$st['id']];
-        $sql = "SELECT a.*, COALESCE(q.text, a.title) AS question, COALESCE(q.era, a.era) AS era, q.category
-                FROM answers a LEFT JOIN questions q ON q.id = a.question_id
+        $sql = "SELECT a.*, COALESCE(q.text, a.title) AS question, COALESCE(q.era, a.era) AS era, q.category, u.name AS added_by_name
+                FROM answers a LEFT JOIN questions q ON q.id = a.question_id LEFT JOIN users u ON u.id = a.added_by
                 WHERE a.storyteller_id = ?";
         if ($era) {
             $sql .= ' AND COALESCE(q.era, a.era) = ?';
@@ -248,7 +248,8 @@ return [
         require_user();
         $st = account_storyteller((int) $id);
         $answers = all(
-            "SELECT a.*, COALESCE(q.text, a.title) AS question, COALESCE(q.era, a.era) AS era FROM answers a LEFT JOIN questions q ON q.id = a.question_id
+            "SELECT a.*, COALESCE(q.text, a.title) AS question, COALESCE(q.era, a.era) AS era, u.name AS added_by_name
+             FROM answers a LEFT JOIN questions q ON q.id = a.question_id LEFT JOIN users u ON u.id = a.added_by
              WHERE a.storyteller_id = ? AND COALESCE(a.text_raw, '') <> '' ORDER BY a.created_at",
             [$st['id']]
         );
@@ -342,22 +343,8 @@ return [
 
     ['POST', '/account/invite', function () {
         $user = require_owner();
-        $name = mb_substr(post('name'), 0, 190);
-        $email = mb_strtolower(post('email'));
-        if ($name === '' || !valid_email($email)) {
-            flash('Please enter a name and a valid email address.');
-            redirect('/account');
-        }
-        if (one('SELECT id FROM users WHERE email = ?', [$email])) {
-            flash('That email already has a Slickify account. For now, each person can belong to one family.');
-            redirect('/account');
-        }
-        $newId = insert('users', ['account_id' => $user['account_id'], 'email' => $email, 'name' => $name, 'role' => 'family']);
-        Auth::sendLoginEmail(
-            one('SELECT * FROM users WHERE id = ?', [$newId]),
-            first_name($user['name']) . ' invited you to follow along on Slickify, where your family\'s life stories are being collected.'
-        );
-        flash("Invited $name.");
+        flash(invite_family((int) $user['account_id'], post('name'), mb_strtolower(post('email')),
+            first_name($user['name']) . ' invited you to follow along on Slickify, where your family\'s life stories are being collected.'));
         redirect('/account');
     }],
 
@@ -444,8 +431,8 @@ return [
         $st = one('SELECT * FROM storytellers WHERE id = ?', [$send['storyteller_id']]);
         $_SESSION['storyteller_id'] = (int) $st['id'];
         $answers = all(
-            "SELECT a.*, COALESCE(q.text, a.title) AS question, COALESCE(q.era, a.era) AS era
-             FROM answers a LEFT JOIN questions q ON q.id = a.question_id
+            "SELECT a.*, COALESCE(q.text, a.title) AS question, COALESCE(q.era, a.era) AS era, u.name AS added_by_name
+             FROM answers a LEFT JOIN questions q ON q.id = a.question_id LEFT JOIN users u ON u.id = a.added_by
              WHERE a.storyteller_id = ? ORDER BY a.created_at DESC, a.id DESC LIMIT 200",
             [$st['id']]
         );
@@ -460,6 +447,85 @@ return [
         ], 'layout_teller');
     }],
 
+    // Family: the storyteller decides who can read and add to their story.
+    ['GET', '/a/(?<token>[a-f0-9]{32})/family', function (string $token) {
+        [, $st] = teller($token);
+        view('family', [
+            'title' => 'Family', 'st' => $st, 'navToken' => $token,
+            'members' => all('SELECT * FROM users WHERE account_id = ? ORDER BY role DESC, id', [$st['account_id']]),
+        ], 'layout_teller');
+    }],
+
+    ['POST', '/a/(?<token>[a-f0-9]{32})/family/invite', function (string $token) {
+        [, $st] = teller($token);
+        if (rate_limited('invite:' . $st['id'], 20, 86400)) {
+            abort(429, 'That is a lot of invitations for one day. Please try again tomorrow.');
+        }
+        $msg = invite_family((int) $st['account_id'], post('name'), mb_strtolower(post('email')),
+            first_name($st['name']) . ' invited you to read and add to their life story on Slickify.');
+        flash($msg);
+        redirect('/a/' . $token . '/family');
+    }],
+
+    ['POST', '/a/(?<token>[a-f0-9]{32})/family/(?<uid>\d+)/remove', function (string $token, string $uid) {
+        [, $st] = teller($token);
+        q("DELETE FROM users WHERE id = ? AND account_id = ? AND role = 'family' AND id <> ?",
+            [(int) $uid, $st['account_id'], (int) ($st['user_id'] ?? 0)]);
+        flash('Removed. They can no longer see your stories.');
+        redirect('/a/' . $token . '/family');
+    }],
+
+    // Editing: only the storyteller edits their own words. The original wording is kept.
+    ['GET', '/a/(?<token>[a-f0-9]{32})/stories/(?<aid>\d+)/edit', function (string $token, string $aid) {
+        [, $st] = teller($token);
+        $a = own_answer($st, (int) $aid);
+        view('edit_story', ['title' => 'Edit your story', 'a' => $a, 'action' => "/a/$token/stories/{$a['id']}/edit", 'back' => "/a/$token/stories", 'navToken' => $token], 'layout_teller');
+    }],
+
+    ['POST', '/a/(?<token>[a-f0-9]{32})/stories/(?<aid>\d+)/edit', function (string $token, string $aid) {
+        [, $st] = teller($token);
+        save_story_edit(own_answer($st, (int) $aid));
+        flash('Saved your changes.');
+        redirect('/a/' . $token . '/stories');
+    }],
+
+    ['POST', '/a/(?<token>[a-f0-9]{32})/stories/(?<aid>\d+)/delete', function (string $token, string $aid) {
+        [, $st] = teller($token);
+        $a = one('SELECT * FROM answers WHERE id = ? AND storyteller_id = ?', [(int) $aid, $st['id']]);
+        if (!$a) {
+            abort(404);
+        }
+        delete_answer($a);
+        flash('Deleted.');
+        redirect('/a/' . $token . '/stories');
+    }],
+
+    // The same for someone telling their own story from their account.
+    ['GET', '/answers/(?<id>\d+)/edit', function (string $id) {
+        $user = require_user();
+        $a = self_answer($user, (int) $id);
+        view('edit_story', ['title' => 'Edit your story', 'a' => $a, 'action' => "/answers/{$a['id']}/edit", 'back' => '/storytellers/' . $a['storyteller_id']]);
+    }],
+
+    ['POST', '/answers/(?<id>\d+)/edit', function (string $id) {
+        $user = require_user();
+        $a = self_answer($user, (int) $id);
+        save_story_edit($a);
+        flash('Saved your changes.');
+        redirect('/storytellers/' . $a['storyteller_id'] . '#answer-' . $a['id']);
+    }],
+
+    ['POST', '/answers/(?<id>\d+)/delete', function (string $id) {
+        $user = require_user();
+        $a = one('SELECT a.* FROM answers a JOIN storytellers s ON s.id = a.storyteller_id WHERE a.id = ? AND s.user_id = ?', [(int) $id, $user['id']]);
+        if (!$a) {
+            abort(403, 'Only the storyteller can delete a story.');
+        }
+        delete_answer($a);
+        flash('Deleted.');
+        redirect('/storytellers/' . $a['storyteller_id']);
+    }],
+
     ['GET', '/storytellers/(?<id>\d+)/tell', function (string $id) {
         $user = require_user();
         $st = account_storyteller((int) $id);
@@ -468,18 +534,18 @@ return [
     }],
 
     ['POST', '/storytellers/(?<id>\d+)/tell', function (string $id) {
-        require_user();
+        $user = require_user();
         $st = account_storyteller((int) $id);
-        save_free_story($st, '/storytellers/' . $st['id'] . '/tell');
+        save_free_story($st, '/storytellers/' . $st['id'] . '/tell', added_by_for($st, $user));
         flash('Saved.');
         redirect('/storytellers/' . $st['id']);
     }],
 
     ['POST', '/storytellers/(?<id>\d+)/tell/voice', function (string $id) {
         header('Content-Type: application/json');
-        require_user();
+        $user = require_user();
         $st = account_storyteller((int) $id);
-        voice_upload($st, null, null, free_story_fields($st));
+        voice_upload($st, null, null, free_story_fields($st) + ['added_by' => added_by_for($st, $user)]);
     }],
 
     ['POST', '/a/(?<token>[a-f0-9]{32})/more', function (string $token) {
@@ -564,7 +630,7 @@ function free_story_fields(array $st): array
     ];
 }
 
-function save_free_story(array $st, string $backTo): int
+function save_free_story(array $st, string $backTo, ?int $addedBy = null): int
 {
     $text = mb_substr(post('text'), 0, 60000);
     $photo = $_FILES['photo'] ?? null;
@@ -573,7 +639,7 @@ function save_free_story(array $st, string $backTo): int
         flash('Write a few words first, or record your voice.');
         redirect($backTo);
     }
-    $id = Answers::addText($st, null, null, 'web', $text, 1.0, free_story_fields($st));
+    $id = Answers::addText($st, null, null, 'web', $text, 1.0, free_story_fields($st) + ['added_by' => $addedBy]);
     if ($hasPhoto && $photo['size'] <= Answers::MAX_UPLOAD_BYTES) {
         $mime = (new finfo(FILEINFO_MIME_TYPE))->file($photo['tmp_name']) ?: '';
         if (Answers::isImage($mime)) {
@@ -581,6 +647,87 @@ function save_free_story(array $st, string $backTo): int
         }
     }
     return $id;
+}
+
+/** The send and storyteller behind an answer link. Signs the storyteller in for media and their own pages. */
+function teller(string $token): array
+{
+    $send = answer_send($token);
+    $st = one('SELECT * FROM storytellers WHERE id = ?', [$send['storyteller_id']]);
+    $_SESSION['storyteller_id'] = (int) $st['id'];
+    return [$send, $st];
+}
+
+/** A story the storyteller told themselves (not one family added for them). */
+function own_answer(array $st, int $answerId): array
+{
+    $a = one('SELECT * FROM answers WHERE id = ? AND storyteller_id = ?', [$answerId, $st['id']]);
+    if (!$a) {
+        abort(404);
+    }
+    if ($a['added_by'] !== null) {
+        abort(403, 'This story was added by a family member, so only they wrote it. You can delete it if you like.');
+    }
+    return $a;
+}
+
+/** Your own story, when you are the storyteller signed in to your account. */
+function self_answer(array $user, int $answerId): array
+{
+    $a = one('SELECT a.* FROM answers a JOIN storytellers s ON s.id = a.storyteller_id WHERE a.id = ? AND s.user_id = ?', [$answerId, $user['id']]);
+    if (!$a) {
+        abort(403, 'Only the storyteller can edit their stories. You can add a comment instead.');
+    }
+    if ($a['added_by'] !== null) {
+        abort(403, 'This story was added by a family member.');
+    }
+    return $a;
+}
+
+function save_story_edit(array $a): void
+{
+    $text = mb_substr(post('text'), 0, 60000);
+    $title = mb_substr(post('title'), 0, 190);
+    q(
+        'UPDATE answers SET text_raw = ?, title = ?, text_original = COALESCE(text_original, ?), edited_at = ? WHERE id = ?',
+        [$text, $a['question_id'] ? $a['title'] : ($title !== '' ? $title : null), $a['text_raw'], now(), $a['id']]
+    );
+}
+
+function delete_answer(array $a): void
+{
+    foreach (all('SELECT path FROM media WHERE answer_id = ?', [$a['id']]) as $m) {
+        $file = storage_path($m['path']);
+        if (is_file($file)) {
+            unlink($file);
+        }
+    }
+    q('DELETE FROM answers WHERE id = ?', [$a['id']]);
+}
+
+/** Who to credit when a story is added from the account side: nobody if it's your own story. */
+function added_by_for(array $st, array $user): ?int
+{
+    return (int) $st['user_id'] === (int) $user['id'] ? null : (int) $user['id'];
+}
+
+/** Add a family member to an account and email them a sign-in link. Returns a message for the page. */
+function invite_family(int $accountId, string $name, string $email, string $intro): string
+{
+    $name = mb_substr(trim($name), 0, 190);
+    if ($name === '' || !valid_email($email)) {
+        return 'Please enter a name and a valid email address.';
+    }
+    $existing = one('SELECT * FROM users WHERE email = ?', [$email]);
+    if ($existing && (int) $existing['account_id'] === $accountId) {
+        return first_name($existing['name'] ?: $name) . ' already has access.';
+    }
+    if ($existing) {
+        return 'That email already belongs to another Slickify family. For now, each person can belong to one family.';
+    }
+    $id = insert('users', ['account_id' => $accountId, 'email' => $email, 'name' => $name, 'role' => 'family']);
+    Auth::sendLoginEmail(one('SELECT * FROM users WHERE id = ?', [$id]), $intro);
+    return "Invited $name. They'll get an email with a link to sign in.";
 }
 
 function hour_label(int $h): string

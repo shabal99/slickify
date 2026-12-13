@@ -27,6 +27,9 @@ add_column('storytellers', 'user_id', 'user_id INT UNSIGNED NULL AFTER account_i
 add_column('answers', 'title', 'title VARCHAR(190) NULL AFTER channel');
 add_column('answers', 'era', 'era VARCHAR(32) NULL AFTER title');
 add_column('questions', 'source_answer_id', 'source_answer_id INT UNSIGNED NULL AFTER submitted_by');
+add_column('answers', 'added_by', 'added_by INT UNSIGNED NULL AFTER era');
+add_column('answers', 'text_original', 'text_original MEDIUMTEXT NULL AFTER text_raw');
+add_column('answers', 'edited_at', 'edited_at DATETIME NULL AFTER text_original');
 
 echo "Schema OK\n";
 

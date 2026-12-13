@@ -229,7 +229,7 @@ foreach (array_slice(Answers::sendQuestions((int) $last['id']), 0, 2) as $q) {
     Answers::addText($stRow, (int) $q['id'], (int) $last['id'], 'web', 'answer');
 }
 DailySender::send(one('SELECT * FROM storytellers WHERE id = ?', [$stId]), 'daily');
-check(one('SELECT era FROM sends WHERE storyteller_id = ? ORDER BY id DESC LIMIT 1', [$stId])['era'] === $last['era'], '2+ answers keeps the same era next time');
+check(one('SELECT era FROM sends WHERE storyteller_id = ? ORDER BY id DESC LIMIT 1', [$stId])['era'] !== $last['era'], 'even after 2+ answers, the next day moves to a different era');
 
 echo "Gentle mode and scheduling\n";
 q('UPDATE storytellers SET last_answer_at = ? WHERE id = ?', [gmdate('Y-m-d H:i:s', time() - 5 * 86400), $stId]);
@@ -326,7 +326,7 @@ http('POST', '/questions/' . $fus[1]['id'] . '/review', ['_csrf' => $csrf, 'acti
 check(one('SELECT id FROM questions WHERE id = ?', [$fus[1]['id']]) === null, 'owner can dismiss a follow-up');
 check(http('POST', '/questions/' . $fus[0]['id'] . '/review', ['_csrf' => 'x', 'action' => 'dismiss'], 'stranger')['status'] === 419, 'strangers cannot review follow-ups');
 $sentIt = false;
-for ($i = 0; $i < 2 && !$sentIt; $i++) {
+for ($i = 0; $i < 12 && !$sentIt; $i++) {
     q('UPDATE storytellers SET last_answer_at = ? WHERE id = ?', [now(), $stId]);
     $sid = DailySender::send(one('SELECT * FROM storytellers WHERE id = ?', [$stId]), 'daily');
     $sentIt = in_array((int) $fq['id'], array_map(fn ($x) => (int) $x['id'], Answers::sendQuestions($sid)), true);
@@ -336,6 +336,71 @@ $pat = one("SELECT * FROM storytellers WHERE email = 'pat@example.com'");
 FollowUps::generate(Answers::addText($pat, null, null, 'web', str_repeat('My first job was at the hardware store on 9th Avenue, sweeping floors for Mr. Kowalski. ', 3)));
 check((int) one("SELECT MIN(approved) m FROM questions WHERE storyteller_id = ? AND type = 'followup'", [$pat['id']])['m'] === 1, 'your own follow-ups go straight into the queue');
 putenv('SLICKIFY_FAKE_AI');
+
+echo "Family and story ownership\n";
+// One personal (family or follow-up) question per send at most
+foreach (['fact', 'story', 'view'] as $c) {
+    insert('questions', ['text' => "Family $c question for the whole life", 'category' => $c, 'era' => 'whole_life', 'type' => 'family', 'storyteller_id' => $stId]);
+}
+$pick = QuestionPicker::pick(one('SELECT * FROM storytellers WHERE id = ?', [$stId]), 'daily', 'whole_life');
+check(count(array_filter($pick['questions'], fn ($x) => $x['storyteller_id'] !== null)) === 1, 'at most one family or follow-up question per email');
+
+// Storyteller invites a family member from her own pages
+$r = http('GET', '/a/' . $send['token'] . '/family', null, 'mom');
+check($r['status'] === 200 && str_contains($r['body'], 'Who can see your stories') && str_contains($r['body'], 'Shawn Test'), 'storyteller sees who can read her stories');
+$csrf = csrf_from($r['body']);
+http('POST', '/a/' . $send['token'] . '/family/invite', ['_csrf' => $csrf, 'name' => 'Brother Test', 'email' => 'brother@example.com'], 'mom');
+$bro = one("SELECT * FROM users WHERE email = 'brother@example.com'");
+check($bro && $bro['role'] === 'family' && (int) $bro['account_id'] === (int) $mom['account_id'], 'storyteller can invite family');
+check(last_mail('brother@example.com', 'invited you to read and add to') !== null, 'invitation email sent in her name');
+$r = http('POST', '/a/' . $send['token'] . '/family/invite', ['_csrf' => $csrf, 'name' => 'Pat', 'email' => 'pat@example.com'], 'mom');
+check(str_contains(http('GET', '/a/' . $send['token'] . '/family', null, 'mom')['body'], 'another Slickify family'), 'cannot pull in someone from another family');
+
+// Brother signs in, can read, comment and add a story, but not edit hers
+preg_match('#http://localhost:8080(/auth/[a-f0-9]{64})#', last_mail('brother@example.com')['text'], $m);
+http('GET', $m[1], null, 'bro');
+$r = http('GET', "/storytellers/$stId", null, 'bro');
+check($r['status'] === 200 && str_contains($r['body'], 'snowstorm'), 'invited family can read her stories');
+$csrf = csrf_from($r['body']);
+http('POST', "/answers/$aid/react", ['_csrf' => $csrf, 'kind' => 'comment', 'body' => 'I remember that storm too.'], 'bro');
+check((int) one('SELECT COUNT(*) c FROM reactions WHERE user_id = ?', [$bro['id']])['c'] === 1, 'family can comment');
+http('POST', "/storytellers/$stId/tell", ['_csrf' => $csrf, 'title' => 'Mom at the lake', 'age' => '35', 'text' => 'Mom always swam out to the raft first.'], 'bro');
+$broStory = one("SELECT * FROM answers WHERE title = 'Mom at the lake'");
+check($broStory && (int) $broStory['added_by'] === (int) $bro['id'], 'a story family adds is credited to them');
+check(str_contains(http('GET', "/storytellers/$stId", null, 'bro')['body'], 'Added by Brother'), 'feed shows who added it');
+check(http('GET', "/answers/$aid/edit", null, 'bro')['status'] === 403, 'family cannot open her story to edit');
+check(http('POST', "/answers/$aid/edit", ['_csrf' => $csrf, 'text' => 'changed'], 'bro')['status'] === 403, 'family cannot change her words');
+check(http('POST', "/answers/$aid/delete", ['_csrf' => $csrf], 'bro')['status'] === 403, 'family cannot delete her story');
+check(http('GET', "/answers/$aid/edit")['status'] === 403, 'the account owner cannot edit her words either');
+check(one('SELECT text_raw FROM answers WHERE id = ?', [$aid])['text_raw'] === 'I was born in Regina in a snowstorm.', 'her words are unchanged');
+check(http('POST', '/account/invite', ['_csrf' => $csrf, 'name' => 'X', 'email' => 'x@example.com'], 'bro')['status'] === 403, 'family cannot invite others from the account page');
+
+// She edits her own story; the original is kept
+$r = http('GET', '/a/' . $send['token'] . '/stories', null, 'mom');
+check(str_contains($r['body'], "/stories/$aid/edit") && !str_contains($r['body'], "/stories/{$broStory['id']}/edit"), 'she can edit her stories, not ones family added');
+check(str_contains($r['body'], 'Added by Brother'), 'she sees who added a story');
+$csrf = csrf_from($r['body']);
+http('POST', '/a/' . $send['token'] . "/stories/$aid/edit", ['_csrf' => $csrf, 'text' => 'I was born in Regina during a February snowstorm.'], 'mom');
+$ed = one('SELECT * FROM answers WHERE id = ?', [$aid]);
+check($ed['text_raw'] === 'I was born in Regina during a February snowstorm.' && $ed['text_original'] === 'I was born in Regina in a snowstorm.' && $ed['edited_at'], 'her edit is saved and the original kept');
+http('POST', '/a/' . $send['token'] . "/stories/$aid/edit", ['_csrf' => $csrf, 'text' => 'Third version.'], 'mom');
+check(one('SELECT text_original FROM answers WHERE id = ?', [$aid])['text_original'] === 'I was born in Regina in a snowstorm.', 'the very first version stays kept after more edits');
+check(http('GET', '/a/' . $send['token'] . "/stories/{$broStory['id']}/edit", null, 'mom')['status'] === 403, 'she cannot rewrite a story family added');
+http('POST', '/a/' . $send['token'] . "/stories/{$broStory['id']}/delete", ['_csrf' => $csrf], 'mom');
+check(one('SELECT id FROM answers WHERE id = ?', [$broStory['id']]) === null, 'she can delete a story family added about her');
+
+// She removes a family member
+http('POST', '/a/' . $send['token'] . "/family/{$bro['id']}/remove", ['_csrf' => $csrf], 'mom');
+check(one('SELECT id FROM users WHERE id = ?', [$bro['id']]) === null, 'she can remove a family member');
+check(http('GET', "/storytellers/$stId", null, 'bro')['status'] === 302, 'once removed, they can no longer see her stories');
+$ownerId = (int) one("SELECT id FROM users WHERE email = 'shawn@example.com'")['id'];
+http('POST', '/a/' . $send['token'] . "/family/$ownerId/remove", ['_csrf' => $csrf], 'mom');
+check(one('SELECT id FROM users WHERE id = ?', [$ownerId]) !== null, 'the account owner cannot be removed from her page');
+
+// Self storyteller edits from the account side
+$patAns = one('SELECT * FROM answers WHERE storyteller_id = ? AND added_by IS NULL ORDER BY id LIMIT 1', [$pat['id']]);
+$r = http('GET', '/answers/' . $patAns['id'] . '/edit', null, 'self');
+check($r['status'] === 200, 'telling your own story, you can edit it from your account');
 
 echo "Reply parser edge cases\n";
 $q3 = [1 => ['text' => 'Where were you born?'], 2 => ['text' => 'Tell me about your first car.'], 3 => ['text' => 'What do you believe in?']];

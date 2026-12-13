@@ -7,6 +7,7 @@ $nav = $navToken ? [
     '/a/' . $navToken           => "Today's questions",
     '/a/' . $navToken . '/tell' => 'Tell a story',
     '/a/' . $navToken . '/stories' => 'My stories',
+    '/a/' . $navToken . '/family'  => 'Family',
 ] : [];
 ?>
 <!doctype html>

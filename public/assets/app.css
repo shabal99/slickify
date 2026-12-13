@@ -101,6 +101,7 @@ ul.small { font-size: .9rem; }
 .comment-form { display: flex; gap: 8px; margin-top: 8px; }
 .comment-form input { margin: 0; }
 
+.story-actions { display: flex; gap: 16px; align-items: center; font-size: .9rem; margin: -4px 0 12px; }
 .follow-ups { border-color: #e3c8b8; background: #fffaf6; }
 .follow-up { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
 .follow-up textarea { font-size: 1rem; margin-bottom: 8px; }

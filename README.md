@@ -9,13 +9,14 @@ This is the Phase 1 MVP from the product spec: plain PHP 8.1+ and MySQL/MariaDB,
 ## What's in it
 
 - **Accounts:** passwordless sign-in links (hashed, single use, 30 minutes). The owner (usually the adult child) adds storytellers and invites family.
-- **Daily send:** one fact, one story and one view, all from one era. Eras rotate (no repeat within 3 sends), lean toward the thinnest chapters, and stay put when the storyteller answers 2+ questions. Family-suggested questions go first. Every day, every other day or weekly, at the storyteller's local time.
+- **Daily send:** one fact, one story and one view, all from one era. Eras rotate (no repeat within 3 sends) and lean toward the thinnest chapters, so days stay varied. At most one family-suggested or AI follow-up question per email. Every day, every other day or weekly, at the storyteller's local time.
 - **Gentle mode:** after 3 unanswered sends, the next email has just one easy question.
 - **Stalled alert:** after 14 quiet days the owner is told once, so someone can nudge in person.
 - **Email replies:** each send has its own reply address (`<token>@reply.slickify.com`). Replies are cleaned (quoted history, signatures, "Sent from my iPhone") and split by number ("1.", "2)", "Q3:", a bare "2" on its own line). Unnumbered replies are matched by keywords and flagged so the owner can fix the match. Photo and audio attachments are saved.
 - **Answer page:** from the email link, no login. Type, add a photo, or record in the browser. "Give me more questions" for motivated days.
 - **AI follow-ups:** after each story (answered or told freely) the AI suggests up to two follow-up questions about what it left open. For a family member they wait on the story page for the owner to edit, approve or dismiss; your own go straight into the queue. Approved follow-ups go out in the next emails. Uses the OpenAI key and `ai.model` (default `gpt-5.6-luna`); set `ai.followups` to false to turn off.
 - **Transcription:** audio is always kept; a background job transcribes it. Without an API key, the audio is still playable.
+- **Who can do what:** the storyteller can view everything, edit or delete what they wrote (the first version is kept), and invite or remove family from their own Family page. Family can read, react, comment, suggest questions and add stories on the storyteller's behalf, credited to them. Nobody else can change the storyteller's words. The account owner manages the schedule and settings.
 - **Family feed:** stories with audio and photos, hearts, comments, coverage by chapter, and a form to suggest questions.
 - **Weekly digest:** the best stories of the week to the owner and family. Nothing is sent in a quiet week.
 - **Book draft and export:** a print-ready page (6 x 9 in, a chapter per era) to print or save as PDF, plus a full JSON export.

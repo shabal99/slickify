@@ -110,6 +110,8 @@ $catLabel = ['fact' => 'Fact', 'story' => 'Story', 'view' => 'View on life'];
           <?php if ($a['category']): ?> · <?= e($catLabel[$a['category']]) ?><?php elseif (!$a['question_id']): ?> · Their own story<?php endif; ?>
           · <?= e(date('M j, Y', strtotime($a['created_at'] . ' UTC'))) ?>
           · <?= e(['email' => 'by email', 'web' => 'online', 'voice' => 'voice'][$a['channel']]) ?>
+          <?php if ($a['added_by_name']): ?> · Added by <?= e(first_name($a['added_by_name'])) ?><?php endif; ?>
+          <?php if ($a['edited_at']): ?> · Edited<?php endif; ?>
         </p>
         <?php if ($a['question']): ?><h3><?= e($a['question']) ?></h3><?php endif; ?>
 
@@ -141,6 +143,12 @@ $catLabel = ['fact' => 'Fact', 'story' => 'Story', 'view' => 'View on life'];
         <?php endif; ?>
         <?php if ($a['text_raw']): ?><div class="story-text"><?= nl2br(e($a['text_raw'])) ?></div><?php endif; ?>
 
+        <?php if ($isSelf): ?>
+          <div class="story-actions">
+            <?php if (!$a['added_by'] && $a['transcript_status'] !== 'pending'): ?><a href="/answers/<?= $aid ?>/edit">Edit</a><?php endif; ?>
+            <form method="post" action="/answers/<?= $aid ?>/delete" class="inline"><?= csrf_field() ?><button class="link danger" data-confirm="Delete this story? This can't be undone.">Delete</button></form>
+          </div>
+        <?php endif; ?>
         <div class="reactions">
           <form method="post" action="/answers/<?= $aid ?>/react" class="inline">
             <?= csrf_field() ?><input type="hidden" name="kind" value="heart">
@@ -151,7 +159,7 @@ $catLabel = ['fact' => 'Fact', 'story' => 'Story', 'view' => 'View on life'];
           <?php endforeach; ?>
           <form method="post" action="/answers/<?= $aid ?>/react" class="comment-form">
             <?= csrf_field() ?><input type="hidden" name="kind" value="comment">
-            <input name="body" maxlength="2000" placeholder="Add a comment or follow-up" required>
+            <input name="body" maxlength="2000" placeholder="Add a comment, or your own memory of this" required>
             <button class="btn small secondary">Post</button>
           </form>
         </div>

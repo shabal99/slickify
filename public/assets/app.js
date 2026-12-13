@@ -6,6 +6,13 @@
     b.addEventListener('click', function () { window.print(); });
   });
 
+  // Ask before destructive actions.
+  document.querySelectorAll('[data-confirm]').forEach(function (el) {
+    el.addEventListener('click', function (e) {
+      if (!window.confirm(el.getAttribute('data-confirm'))) e.preventDefault();
+    });
+  });
+
   // Voice answers: record in the browser, upload, the server transcribes.
   var csrfMeta = document.querySelector('meta[name="csrf-token"]');
   var csrf = csrfMeta ? csrfMeta.getAttribute('content') : '';

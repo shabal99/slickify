@@ -8,8 +8,8 @@ declare(strict_types=1);
  * - All questions in one send come from the same era: one fact, one story, one view.
  * - Eras rotate day to day; an era is not repeated within the last 3 sends.
  * - The pick leans toward eras with the thinnest coverage.
- * - If the storyteller answered 2+ questions from the last send, stay in that era.
- * - Family-suggested questions for this storyteller go first.
+ * - Days are deliberately varied: no staying in one era, follow-ups don't pull the era.
+ * - At most one family-suggested or follow-up question per send, and it goes first in its category.
  * - Never-sent questions before re-sends; an unanswered question can come back after 30 days.
  */
 final class QuestionPicker
@@ -28,11 +28,13 @@ final class QuestionPicker
 
         $categories = $kind === 'gentle' ? ['fact'] : self::CATEGORIES;
         $questions = [];
+        $personalUsed = false;
         foreach ($categories as $cat) {
-            $q = self::pickOne($stId, $age, $era, $cat, $history)
-                ?? self::pickOne($stId, $age, 'whole_life', $cat, $history);
+            $q = self::pickOne($stId, $age, $era, $cat, $history, !$personalUsed)
+                ?? self::pickOne($stId, $age, 'whole_life', $cat, $history, !$personalUsed);
             if ($q) {
                 $questions[] = $q;
+                $personalUsed = $personalUsed || $q['storyteller_id'] !== null;
             }
         }
         return ['era' => $era, 'questions' => $questions];
@@ -62,26 +64,6 @@ final class QuestionPicker
         $stId = (int) $st['id'];
         $eligible = Eras::eligible((int) $st['birth_year']);
         $recent = all('SELECT id, era FROM sends WHERE storyteller_id = ? ORDER BY sent_at DESC, id DESC LIMIT 3', [$stId]);
-
-        // On a roll: 2+ answers to the last send keeps the same era (if it still has questions).
-        if ($recent) {
-            $last = $recent[0];
-            $count = (int) one('SELECT COUNT(DISTINCT question_id) c FROM answers WHERE send_id = ?', [$last['id']])['c'];
-            if ($count >= 2 && in_array($last['era'], $eligible, true) && self::hasAvailable($stId, $age, $last['era'], $history)) {
-                return $last['era'];
-            }
-        }
-
-        // Approved follow-ups and family questions that haven't gone out yet pull their era forward.
-        $lastEra = $recent[0]['era'] ?? null;
-        foreach (all(
-            "SELECT id, era FROM questions WHERE storyteller_id = ? AND approved = 1 AND type IN ('followup','family') ORDER BY id",
-            [$stId]
-        ) as $pq) {
-            if (!isset($history['sent'][(int) $pq['id']]) && $pq['era'] !== $lastEra && in_array($pq['era'], $eligible, true)) {
-                return $pq['era'];
-            }
-        }
 
         $recentEras = array_column($recent, 'era');
         $candidates = array_values(array_filter(
@@ -141,12 +123,12 @@ final class QuestionPicker
         return $age > self::RESEND_AFTER_DAYS * 86400 ? 1 : 0;
     }
 
-    private static function pickOne(int $stId, int $age, string $era, string $category, array $history): ?array
+    private static function pickOne(int $stId, int $age, string $era, string $category, array $history, bool $allowPersonal = true): ?array
     {
         $best = [];
         $bestScore = 0;
         foreach (self::candidates($stId, $age, $era, $category) as $q) {
-            $score = self::usable($q, $history);
+            $score = !$allowPersonal && $q['storyteller_id'] !== null ? 0 : self::usable($q, $history);
             if ($score > $bestScore) {
                 $best = [$q];
                 $bestScore = $score;

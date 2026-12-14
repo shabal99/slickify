@@ -1,6 +1,6 @@
 <section class="card">
   <h1>Protect a detail</h1>
-  <p>Some things, like a maiden name, a first pet's name or an account number, are also used to answer bank security questions. Protect them and they're stored encrypted, and other people see <span class="private-chip">private detail</span> instead.</p>
+  <p>Some things, like a maiden name, a first pet's name or an account number, are also used to answer common security questions. Protect them and they're stored encrypted, and other people see <span class="private-chip">private detail</span> instead.</p>
 
   <?php if ($a['question']): ?><p class="muted"><?= e($a['question']) ?></p><?php endif; ?>
   <div class="story-text protect-source" data-protect-source><?= Protect::html($a['text_raw'], 'teller') ?></div>

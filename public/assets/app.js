@@ -24,6 +24,12 @@
     window.addEventListener('beforeinstallprompt', function (e) {
       e.preventDefault();
       deferred = e;
+      if (!/android|mobile/i.test(navigator.userAgent)) {
+        // Chrome and Edge on a computer install it as a desktop app, not to a home screen.
+        card.querySelector('[data-install-title]').textContent = 'Install Slickify on this computer';
+        card.querySelector('[data-install-text]').textContent = 'Open it like an app from your desktop or taskbar.';
+        card.querySelector('[data-install-btn]').textContent = 'Install';
+      }
       card.hidden = false;
       card.querySelector('.install-android').hidden = false;
     });

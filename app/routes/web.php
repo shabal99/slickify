@@ -115,6 +115,44 @@ return [
         redirect(str_starts_with($next, '/') && !str_starts_with($next, '//') ? $next : '/dashboard');
     }],
 
+    // "This wasn't me" link from the new-device email. Works without signing in.
+    ['GET', '/signout-everywhere/(?<token>[a-f0-9]{64})', function (string $token) {
+        $found = Devices::fromRevokeToken($token);
+        if (!$found) {
+            abort(404, 'That link has expired. Open any Slickify email to sign in, then use "Sign out all other devices".');
+        }
+        view('signout_everywhere', ['title' => 'Sign out every device', 'done' => false, 'desc' => $found[2]['description']]);
+    }],
+
+    ['POST', '/signout-everywhere/(?<token>[a-f0-9]{64})', function (string $token) {
+        $found = Devices::fromRevokeToken($token);
+        if (!$found) {
+            abort(404);
+        }
+        Devices::signOutEverywhere($found[0], $found[1]);
+        q('UPDATE known_devices SET revoke_hash = NULL WHERE id = ?', [$found[2]['id']]);
+        view('signout_everywhere', ['title' => 'Signed out', 'done' => true, 'desc' => '']);
+    }],
+
+    ['POST', '/account/signout-others', function () {
+        $user = require_user();
+        Devices::signOutEverywhere('user', (int) $user['id'], true);
+        flash('Done. Every other device is signed out.');
+        redirect('/account#devices');
+    }],
+
+    ['POST', '/a/(?<token>[a-f0-9]{32})/signout-others', function (string $token) {
+        [, $st] = teller($token);
+        require_teller_signin($st, $token);
+        if ((int) ($_SESSION['storyteller_id'] ?? 0) === (int) $st['id']) {
+            Devices::signOutEverywhere('storyteller', (int) $st['id'], true);
+        } else {
+            Devices::signOutEverywhere('user', (int) current_user()['id'], true);
+        }
+        flash('Done. Every other device is signed out.');
+        redirect("/a/$token/family#devices");
+    }],
+
     ['POST', '/logout', function () {
         $_SESSION = [];
         session_destroy();
@@ -364,7 +402,7 @@ return [
         foreach (all('SELECT a.* FROM storyteller_access a JOIN users u ON u.id = a.user_id WHERE u.account_id = ?', [$user['account_id']]) as $row) {
             $access[$row['user_id']][$row['storyteller_id']] = true;
         }
-        view('account', ['title' => 'Account and family', 'user' => $user, 'members' => $members, 'storytellers' => $storytellers, 'access' => $access]);
+        view('account', ['title' => 'Account and family', 'user' => $user, 'members' => $members, 'storytellers' => $storytellers, 'access' => $access, 'devicesCard' => devices_card('user', (int) $user['id'], '/account/signout-others')]);
     }],
 
     ['POST', '/account', function () {
@@ -535,8 +573,7 @@ return [
             abort(403, 'That sign-in link has expired or was already used. Open any Slickify email and tap My stories to get a new one.');
         }
         [$stId, $next] = $found;
-        session_regenerate_id(true);
-        $_SESSION['storyteller_id'] = $stId;
+        login_storyteller($stId);
         redirect(str_starts_with($next, '/a/') ? $next : '/');
     }],
 
@@ -548,7 +585,9 @@ return [
             all('SELECT * FROM users WHERE account_id = ? ORDER BY role DESC, id', [$st['account_id']]),
             fn ($u) => can_see($u, $st)
         ));
-        view('family', ['title' => 'Family', 'st' => $st, 'navToken' => $token, 'members' => $members], 'layout_teller');
+        $asTeller = (int) ($_SESSION['storyteller_id'] ?? 0) === (int) $st['id'];
+        $devicesCard = devices_card($asTeller ? 'storyteller' : 'user', $asTeller ? (int) $st['id'] : (int) current_user()['id'], "/a/$token/signout-others");
+        view('family', ['title' => 'Family', 'st' => $st, 'navToken' => $token, 'members' => $members, 'devicesCard' => $devicesCard], 'layout_teller');
     }],
 
     ['POST', '/a/(?<token>[a-f0-9]{32})/family/invite', function (string $token) {
@@ -923,6 +962,16 @@ function protect_action(array $st, int $answerId, string $rest): void
         Protect::setVisibility($d, post('visibility'));
         flash(post('visibility') === 'family' ? 'Your family can now see this detail in the app.' : 'Now only you can see this detail.');
     }
+}
+
+function devices_card(string $kind, int $id, string $action): string
+{
+    $col = $kind === 'user' ? 'user_id' : 'storyteller_id';
+    return render_partial('devices_card', [
+        'devices'    => all("SELECT * FROM known_devices WHERE $col = ? ORDER BY last_seen_at DESC LIMIT 10", [$id]),
+        'thisDevice' => hash('sha256', Devices::id()),
+        'action'     => $action,
+    ]);
 }
 
 function book_export(array $st, string $mode, ?string $back = null): void

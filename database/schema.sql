@@ -173,6 +173,22 @@ CREATE TABLE IF NOT EXISTS protected_details (
   CONSTRAINT fk_pd_st FOREIGN KEY (storyteller_id) REFERENCES storytellers(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS known_devices (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NULL,
+  storyteller_id INT UNSIGNED NULL,
+  device_hash CHAR(64) NOT NULL,
+  description VARCHAR(100) NOT NULL DEFAULT '',
+  revoke_hash CHAR(64) NULL,
+  last_seen_at DATETIME NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY ix_kd_user (user_id, device_hash),
+  KEY ix_kd_st (storyteller_id, device_hash),
+  UNIQUE KEY ux_kd_revoke (revoke_hash),
+  CONSTRAINT fk_kd_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_kd_st FOREIGN KEY (storyteller_id) REFERENCES storytellers(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS storyteller_tokens (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   storyteller_id INT UNSIGNED NOT NULL,

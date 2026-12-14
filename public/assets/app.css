@@ -161,3 +161,5 @@ details summary { cursor: pointer; color: var(--accent); font-weight: 600; margi
   .hero h1 { font-size: 2rem; }
   nav { gap: 12px; font-size: .9rem; }
 }
+
+.device-list li { padding: 4px 0; }

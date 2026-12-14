@@ -31,3 +31,5 @@
     <button class="btn">Send invitation</button>
   </form>
 </section>
+
+<?= $devicesCard ?? '' ?>

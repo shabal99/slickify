@@ -39,6 +39,7 @@ if ($path === '/webhooks/postmark') {
 }
 
 start_session();
+check_session_gens();
 if ($method === 'POST') {
     csrf_check();
 }

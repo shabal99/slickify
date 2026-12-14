@@ -23,7 +23,9 @@
   <ul>
     <li>Don't use real life facts, like your mother's maiden name or a pet's name, as answers to bank security questions. Use a made-up answer and keep it in a password manager.</li>
     <li>Only invite family you trust, and remove anyone who no longer needs access.</li>
-    <li>Sign-in links come to your own email. Don't forward them.</li>
+    <li>Sign-in links come to your own email, so your email password is the key to your stories. Use a strong one and turn on two-step verification if your email offers it. Don't forward sign-in links.</li>
+    <li>We email you whenever a new phone, tablet or computer signs in. If it wasn't you, tap <strong>This wasn't me</strong> in that email to sign out every device.</li>
+    <li>Lost a phone? Sign in from another device and use <strong>Sign out all other devices</strong> on your Family page (or the Account page).</li>
     <li>If someone asks for a sign-in link or code by phone or text, claiming to be Slickify, it isn't us. We never ask.</li>
   </ul>
 

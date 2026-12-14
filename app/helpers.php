@@ -261,7 +261,46 @@ function login_user(array $user): void
 {
     session_regenerate_id(true);
     $_SESSION['user_id'] = (int) $user['id'];
+    remember_session_gens();
     q('UPDATE users SET last_login_at = ? WHERE id = ?', [now(), $user['id']]);
+    Devices::signedIn('user', (int) $user['id']);
+}
+
+/** Storyteller sign-in from an emailed link. */
+function login_storyteller(int $storytellerId): void
+{
+    session_regenerate_id(true);
+    $_SESSION['storyteller_id'] = $storytellerId;
+    remember_session_gens();
+    Devices::signedIn('storyteller', $storytellerId);
+}
+
+/** Record the current "sign out everywhere" generation for whoever is signed in here. */
+function remember_session_gens(): void
+{
+    if (!empty($_SESSION['user_id'])) {
+        $_SESSION['user_gen'] = (int) (one('SELECT session_gen FROM users WHERE id = ?', [$_SESSION['user_id']])['session_gen'] ?? 0);
+    }
+    if (!empty($_SESSION['storyteller_id'])) {
+        $_SESSION['storyteller_gen'] = (int) (one('SELECT session_gen FROM storytellers WHERE id = ?', [$_SESSION['storyteller_id']])['session_gen'] ?? 0);
+    }
+}
+
+/** Drop any sign-in that "sign out everywhere" has ended since this session began. */
+function check_session_gens(): void
+{
+    if (!empty($_SESSION['user_id'])) {
+        $u = one('SELECT session_gen FROM users WHERE id = ?', [$_SESSION['user_id']]);
+        if (!$u || (int) $u['session_gen'] !== (int) ($_SESSION['user_gen'] ?? 0)) {
+            unset($_SESSION['user_id'], $_SESSION['user_gen']);
+        }
+    }
+    if (!empty($_SESSION['storyteller_id'])) {
+        $s = one('SELECT session_gen FROM storytellers WHERE id = ?', [$_SESSION['storyteller_id']]);
+        if (!$s || (int) $s['session_gen'] !== (int) ($_SESSION['storyteller_gen'] ?? 0)) {
+            unset($_SESSION['storyteller_id'], $_SESSION['storyteller_gen']);
+        }
+    }
 }
 
 /**

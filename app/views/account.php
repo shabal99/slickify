@@ -80,3 +80,5 @@ if ($user['role'] === 'owner' && $family && count($storytellers) > 0):
   </form>
 </section>
 <?php endif; ?>
+
+<?= $devicesCard ?? '' ?>

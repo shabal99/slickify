@@ -531,7 +531,7 @@ $tl = last_mail('mom@example.com', 'sign-in');
 check($tl !== null && preg_match('#(/t/[a-f0-9]{64})#', $tl['text'], $tm2) === 1, 'a storyteller can ask for a sign-in link from the sign-in page');
 check(str_contains(http('GET', $tm2[1], null, 'momphone2')['location'], '/a/'), 'that link opens her latest questions');
 http('POST', '/storyteller-signin', ['_csrf' => csrf_from($r['body']), 'email' => 'nobody@example.com'], 'momphone2');
-check(count(glob(storage_path('mail/*.json'))) === 1, 'unknown emails get the same page and no email');
+check(last_mail('nobody@example.com') === null, 'unknown emails get the same page and no email');
 
 echo "Writing help: tidied and fuller versions\n";
 $helpAid = Answers::addText($mom, null, null, 'web', "met him at the dance hall. 1965. he asked me twice, um, said no the first time", 1.0, ['title' => 'Meeting Dad', 'era' => 'young_adult']);
@@ -613,6 +613,33 @@ check((int) one("SELECT COUNT(*) c FROM protected_details WHERE answer_id = ? AN
 check(!one("SELECT id FROM questions WHERE text LIKE '%full names%' OR text LIKE 'What was the name of your first school%' OR text LIKE '%What were their names?%'"), 'questions no longer ask for security-question answers');
 $r = http('GET', '/safety', null, 'stranger');
 check($r['status'] === 200 && str_contains($r['body'], 'Protect a single detail') && str_contains(http('GET', '/')['body'], '/safety'), 'the Is my story safe? page is public and linked');
+
+echo "New devices and signing out everywhere\n";
+$r = http('GET', '/login', null, 'momtablet');
+http('POST', '/storyteller-signin', ['_csrf' => csrf_from($r['body']), 'email' => 'mom@example.com'], 'momtablet');
+preg_match('#(/t/[a-f0-9]{64})#', last_mail('mom@example.com', 'sign-in')['text'], $tm3);
+http('GET', $tm3[1], null, 'momtablet');
+$alert = last_mail('mom@example.com', 'new device');
+check($alert !== null && str_contains($alert['subject'], 'New sign-in'), 'a sign-in from a new device emails the storyteller');
+$r = http('GET', '/login', null, 'owner2');
+http('POST', '/login', ['_csrf' => csrf_from($r['body']), 'email' => 'shawn@example.com'], 'owner2');
+preg_match('#http://localhost:8080(/auth/[a-f0-9]{64})#', last_mail('shawn@example.com', 'sign-in')['text'], $m);
+http('GET', $m[1], null, 'owner2');
+check(http('GET', '/dashboard', null, 'owner2')['status'] === 200, 'the owner is signed in on a second device');
+check(last_mail('shawn@example.com', 'new device') !== null, 'and gets a new-device email');
+$acct = http('GET', '/account')['body'];
+check(str_contains($acct, 'Where you') && str_contains($acct, 'this device'), 'the account page lists devices');
+http('POST', '/account/signout-others', ['_csrf' => csrf_from($acct)]);
+check(http('GET', '/dashboard', null, 'owner2')['status'] === 302, 'sign out all other devices ends the other session');
+check(http('GET', '/dashboard')['status'] === 200, 'and keeps this one signed in');
+check(str_contains(http('GET', '/a/' . $send['token'] . '/family', null, 'mom')['body'], 'Sign out all other devices'), 'her Family page has the sign-out button');
+preg_match('#http://localhost:8080(/signout-everywhere/[a-f0-9]{64})#', $alert['text'], $rm);
+$r = http('GET', $rm[1], null, 'stranger2');
+check($r['status'] === 200 && str_contains($r['body'], 'Sign out every device'), '"This wasn\'t me" opens without signing in');
+$r = http('POST', $rm[1], ['_csrf' => csrf_from($r['body'])], 'stranger2');
+check(str_contains($r['body'], 'Every device is signed out'), 'and signs out every device');
+check(!str_contains(http('GET', '/a/' . $send['token'] . '/stories', null, 'mom')['body'], 'See my book draft'), 'her signed-in phone is locked out');
+check(http('GET', $rm[1], null, 'stranger3')['status'] === 404, 'the link works once');
 
 echo "Reply parser edge cases\n";
 $q3 = [1 => ['text' => 'Where were you born?'], 2 => ['text' => 'Tell me about your first car.'], 3 => ['text' => 'What do you believe in?']];

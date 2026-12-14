@@ -291,36 +291,17 @@ return [
     }],
 
     ['GET', '/storytellers/(?<id>\d+)/export', function (string $id) {
-        require_user();
+        $user = require_user();
         $st = account_storyteller((int) $id);
-        $answers = all(
-            "SELECT a.*, COALESCE(q.text, a.title) AS question, COALESCE(q.era, a.era) AS era, u.name AS added_by_name
-             FROM answers a LEFT JOIN questions q ON q.id = a.question_id LEFT JOIN users u ON u.id = a.added_by
-             WHERE a.storyteller_id = ? AND COALESCE(a.text_raw, '') <> '' ORDER BY a.created_at",
-            [$st['id']]
-        );
-        if (($_GET['format'] ?? '') === 'json') {
-            header('Content-Type: application/json');
-            header('Content-Disposition: attachment; filename="slickify-' . $st['id'] . '.json"');
-            echo json_encode(['storyteller' => [
-                'name' => $st['name'], 'birth_year' => (int) $st['birth_year'],
-            ], 'answers' => array_map(fn ($a) => [
-                'question' => $a['question'], 'era' => $a['era'], 'answer' => html_entity_decode(strip_tags(str_replace('<br />', '', Protect::html($a['text_raw'], 'family')))),
-                'channel' => $a['channel'], 'answered_at' => $a['created_at'] . 'Z',
-            ], $answers)], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
-            return;
-        }
-        $byEra = [];
-        foreach ($answers as $a) {
-            $byEra[$a['era'] ?? 'whole_life'][] = $a;
-        }
-        $ordered = [];
-        foreach (array_keys(Eras::ALL) as $e) {
-            if (!empty($byEra[$e])) {
-                $ordered[$e] = $byEra[$e];
-            }
-        }
-        view('export', ['title' => $st['name'] . ': life story draft', 'st' => $st, 'chapters' => $ordered], 'print');
+        // The storyteller sees her own protected words; family sees only what she shared with them.
+        book_export($st, (int) ($st['user_id'] ?? 0) === (int) $user['id'] ? 'teller' : 'family');
+    }],
+
+    // Her own book draft, with every protected word showing.
+    ['GET', '/a/(?<token>[a-f0-9]{32})/book', function (string $token) {
+        [, $st] = teller($token);
+        require_teller_signin($st, $token);
+        book_export($st, 'teller', "/a/$token/stories");
     }],
 
     ['POST', '/answers/(?<id>\d+)/react', function (string $id) {
@@ -942,6 +923,38 @@ function protect_action(array $st, int $answerId, string $rest): void
         Protect::setVisibility($d, post('visibility'));
         flash(post('visibility') === 'family' ? 'Your family can now see this detail in the app.' : 'Now only you can see this detail.');
     }
+}
+
+function book_export(array $st, string $mode, ?string $back = null): void
+{
+    $answers = all(
+        "SELECT a.*, COALESCE(q.text, a.title) AS question, COALESCE(q.era, a.era) AS era, u.name AS added_by_name
+         FROM answers a LEFT JOIN questions q ON q.id = a.question_id LEFT JOIN users u ON u.id = a.added_by
+         WHERE a.storyteller_id = ? AND COALESCE(a.text_raw, '') <> '' ORDER BY a.created_at",
+        [$st['id']]
+    );
+    if (($_GET['format'] ?? '') === 'json') {
+        header('Content-Type: application/json');
+        header('Content-Disposition: attachment; filename="slickify-' . $st['id'] . '.json"');
+        echo json_encode(['storyteller' => [
+            'name' => $st['name'], 'birth_year' => (int) $st['birth_year'],
+        ], 'answers' => array_map(fn ($a) => [
+            'question' => $a['question'], 'era' => $a['era'], 'answer' => html_entity_decode(strip_tags(str_replace('<br />', '', Protect::html($a['text_raw'], $mode)))),
+            'channel' => $a['channel'], 'answered_at' => $a['created_at'] . 'Z',
+        ], $answers)], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+        return;
+    }
+    $byEra = [];
+    foreach ($answers as $a) {
+        $byEra[$a['era'] ?? 'whole_life'][] = $a;
+    }
+    $ordered = [];
+    foreach (array_keys(Eras::ALL) as $e) {
+        if (!empty($byEra[$e])) {
+            $ordered[$e] = $byEra[$e];
+        }
+    }
+    view('export', ['title' => $st['name'] . ': life story draft', 'st' => $st, 'chapters' => $ordered, 'protectMode' => $mode, 'back' => $back ?? '/storytellers/' . $st['id']], 'print');
 }
 
 function story_help(array $a): void

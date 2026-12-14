@@ -592,7 +592,11 @@ check(str_contains($r['body'], 'Kowalski') && str_contains($r['body'], 'Biscuit'
 $fam = http('GET', "/storytellers/$stId")['body'];
 check(!str_contains($fam, 'Kowalski') && str_contains($fam, 'private detail'), 'family sees "private detail" for Only me');
 check(str_contains($fam, 'Biscuit'), 'family can see a detail shared with family');
-check(!str_contains(http('GET', "/storytellers/$stId/export")['body'], 'Kowalski'), 'the book draft hides Only me details');
+check(!str_contains(http('GET', "/storytellers/$stId/export")['body'], 'Kowalski'), 'the family book draft hides Only me details');
+$myBook = http('GET', '/a/' . $send['token'] . '/book', null, 'mom')['body'];
+check(str_contains($myBook, 'Kowalski') && str_contains($myBook, 'This is your copy'), 'her own book draft shows the real words, with a note');
+check(!str_contains(http('GET', '/a/' . $send['token'] . '/book', null, 'fwd')['body'], 'Kowalski'), 'a forwarded link cannot open her book draft');
+check(str_contains(http('GET', '/a/' . $send['token'] . '/stories', null, 'mom')['body'], '/book'), 'My stories links to her book draft');
 check(!str_contains(Protect::plain($sa['text_raw']), 'Biscuit') && str_contains(Protect::plain($sa['text_raw']), '[private detail]'), 'emails and the AI never get protected details');
 $pd = one("SELECT * FROM protected_details WHERE answer_id = ? AND visibility = 'family'", [$secretAid]);
 http('POST', '/a/' . $send['token'] . "/stories/$secretAid/protect/{$pd['id']}/visibility", ['_csrf' => $pcsrf, 'visibility' => 'only_me'], 'mom');

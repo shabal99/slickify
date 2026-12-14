@@ -1,6 +1,7 @@
 <h1>My stories</h1>
 <p class="lede"><?= count($answers) ?> so far. Your story is <strong><?= (int) $overall ?>%</strong> told.</p>
 <progress class="bar" value="<?= (int) $overall ?>" max="100"></progress>
+<?php if ($answers): ?><p><a class="btn secondary" href="/a/<?= e($navToken) ?>/book">See my book draft</a></p><?php endif; ?>
 
 <?php if (!$answers): ?>
   <div class="card centre">

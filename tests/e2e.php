@@ -655,6 +655,59 @@ check(($ff['partner']['names'] ?? '') === 'Robert' && ($ff['siblings']['answer']
 check(http('GET', "/storytellers/$stId/about")['status'] === 200, 'the account owner can open Family details');
 check(!str_contains(http('GET', '/a/' . $send['token'] . '/about', null, 'fwd')['body'], 'First names'), 'a forwarded link cannot see or change them');
 
+echo "Badges and streaks\n";
+Achievements::check($stId);
+$got = Achievements::earned($stId);
+check(isset($got['first_words'], $got['picture_this'], $got['shared_memory'], $got['own_voice']), 'storytellers earn badges for what they have done');
+check(!isset($got['stories_365']), 'badges not earned stay locked');
+$r = http('GET', '/a/' . $send['token'] . '/badges', null, 'mom');
+check($r['status'] === 200 && str_contains($r['body'], 'Your badges') && str_contains($r['body'], 'First Words') && str_contains($r['body'], 'personal best'), 'she can see her badges, streak and personal best');
+check(str_contains(http('GET', '/a/' . $send['token'] . '/stories', null, 'mom')['body'], '/badges'), 'My stories links to her badges');
+check(str_contains(http('GET', "/storytellers/$stId/badges")['body'], 'badges'), 'family can see her badges too');
+check(str_contains(http('GET', '/account')['body'], 'Your helper badges'), 'family members have helper badges on their account page');
+
+// A fresh storyteller for streaks: four days in a row, then today.
+$sid = insert('storytellers', ['account_id' => $momRow['account_id'], 'name' => 'Streak Test', 'email' => 'streak@example.com', 'birth_year' => 1950, 'frequency' => 'daily']);
+$sRow = one('SELECT * FROM storytellers WHERE id = ?', [$sid]);
+$tz = new DateTimeZone('America/Edmonton');
+$dayIds = [];
+foreach ([4, 3, 2, 1] as $back) {
+    $dayIds[$back] = $aid = Answers::addText($sRow, null, null, 'web', "Day $back story.", 1.0, ['title' => "Day $back"]);
+    $when = (new DateTimeImmutable("today 12:00", $tz))->modify("-$back days")->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+    q('UPDATE answers SET created_at = ? WHERE id = ?', [$when, $aid]);
+}
+Achievements::check($sid);
+$sRow = one('SELECT * FROM storytellers WHERE id = ?', [$sid]);
+check(Achievements::streak($sRow)['current'] === 4, 'the streak counts days in a row, and today is not over yet');
+q('UPDATE storytellers SET best_streak = 4, best_before = 4, streak_noted = 0, streak_note = NULL WHERE id = ?', [$sid]);
+q('UPDATE achievements SET announced = 1 WHERE storyteller_id = ?', [$sid]);
+$sRow = one('SELECT * FROM storytellers WHERE id = ?', [$sid]);
+Answers::addText($sRow, null, null, 'web', 'Today, story five.', 1.0, ['title' => 'Today']);
+$sRow = one('SELECT * FROM storytellers WHERE id = ?', [$sid]);
+$st5 = Achievements::streak($sRow);
+check($st5['current'] === 5 && $st5['best'] === 5, 'telling a story today extends the streak and the personal best');
+$note = Achievements::celebration($sid);
+check(str_contains((string) $note, 'new personal best: 5 days'), 'passing the old best gets a "new personal best" message');
+check(Achievements::celebration($sid) === null, 'each celebration is said only once');
+// Move the older days two months back: today stands alone after a long gap.
+q('UPDATE answers SET created_at = ? WHERE id IN (?, ?, ?, ?)', [gmdate('Y-m-d H:i:s', time() - 60 * 86400), $dayIds[4], $dayIds[3], $dayIds[2], $dayIds[1]]);
+Achievements::check($sid);
+$sRow = one('SELECT * FROM storytellers WHERE id = ?', [$sid]);
+check(Achievements::streak($sRow)['best'] === 5 && Achievements::streak($sRow)['current'] < 5, 'a broken streak starts over and the personal best stays');
+check(isset(Achievements::earned($sid)['welcome_back']), 'coming back after 30 days earns Welcome Back');
+q("UPDATE storytellers SET frequency = 'weekly' WHERE id = ?", [$sid]);
+check(Achievements::streak(one('SELECT * FROM storytellers WHERE id = ?', [$sid]))['unit'] === 'emails', 'on fewer emails, the streak counts answered emails instead of days');
+
+DailySender::send($momRow);
+$mail = last_mail('mom@example.com');
+q("INSERT IGNORE INTO achievements (storyteller_id, code, earned_at) VALUES (?, 'holiday', ?)", [$stId, now()]);
+q("UPDATE achievements SET announced = 0 WHERE storyteller_id = ? AND code = 'holiday'", [$stId]);
+array_map('unlink', glob(storage_path('mail/*.json')));
+DailySender::send($momRow);
+check(str_contains(last_mail('mom@example.com')['text'] ?? '', 'new badge: Holiday Memories'), 'a new badge is celebrated in the next question email');
+check(Digest::sendTo(one("SELECT * FROM users WHERE email = 'shawn@example.com'"), gmdate('Y-m-d H:i:s', time() - 86400)) && str_contains(last_mail('shawn@example.com')['text'] ?? '', 'New badges:'), 'family see new badges in the weekly digest');
+q('DELETE FROM storytellers WHERE id = ?', [$sid]);
+
 echo "New devices and signing out everywhere\n";
 $r = http('GET', '/login', null, 'momtablet');
 http('POST', '/storyteller-signin', ['_csrf' => csrf_from($r['body']), 'email' => 'mom@example.com'], 'momtablet');

@@ -164,6 +164,19 @@ CREATE TABLE IF NOT EXISTS jobs (
   KEY ix_jobs_pick (status, run_after)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS achievements (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  storyteller_id INT UNSIGNED NULL,
+  user_id INT UNSIGNED NULL,
+  code VARCHAR(40) NOT NULL,
+  earned_at DATETIME NOT NULL,
+  announced TINYINT(1) NOT NULL DEFAULT 0,
+  UNIQUE KEY uq_ach_st (storyteller_id, code),
+  UNIQUE KEY uq_ach_user (user_id, code),
+  CONSTRAINT fk_ach_st FOREIGN KEY (storyteller_id) REFERENCES storytellers(id) ON DELETE CASCADE,
+  CONSTRAINT fk_ach_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS storyteller_facts (
   storyteller_id INT UNSIGNED NOT NULL,
   fact VARCHAR(16) NOT NULL,

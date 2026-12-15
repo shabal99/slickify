@@ -63,7 +63,9 @@ final class Answers
             return null;
         }
         $path = self::store($stId, $bytes, $ext);
-        return insert('media', ['answer_id' => $answerId, 'kind' => 'image', 'path' => $path, 'mime' => $mime, 'original_name' => mb_substr($name, 0, 190)]);
+        $id = insert('media', ['answer_id' => $answerId, 'kind' => 'image', 'path' => $path, 'mime' => $mime, 'original_name' => mb_substr($name, 0, 190)]);
+        Achievements::check($stId);
+        return $id;
     }
 
     public static function isAudio(string $mime): bool
@@ -94,6 +96,7 @@ final class Answers
     private static function touch(array $st): void
     {
         q('UPDATE storytellers SET last_answer_at = ? WHERE id = ?', [now(), $st['id']]);
+        Achievements::check((int) $st['id']);
     }
 
     /** Questions in a send, keyed by position. */

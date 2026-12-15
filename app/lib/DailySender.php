@@ -114,7 +114,9 @@ final class DailySender
         $gentle = $send['kind'] === 'gentle';
         $subject = $gentle ? "$first, just one quick question today" : "$first, three questions for today";
 
+        $celebrate = Achievements::celebration((int) $st['id']);
         $html = Mailer::layout(render_partial('emails/daily', [
+            'celebrate' => $celebrate,
             'first'     => $first,
             'questions' => $questions,
             'link'      => $link,
@@ -139,6 +141,9 @@ final class DailySender
             : "Hi $first,\n\nPick one, or more if you're in the mood.\n\n" . implode("\n\n", $lines) . "\n\n$how"
               . "\nSomething else on your mind? Tell any story: $link/tell\n";
 
+        if ($celebrate) {
+            $text = preg_replace_callback('/^(Hi [^\n]*\n\n)/', fn ($m) => $m[1] . $celebrate . "\n\n", $text, 1);
+        }
         $text .= "\nFewer emails or a break? $link/pause\n";
         Mailer::send($st['email'], $subject, $html, $text, [
             'reply_to' => self::replyAddress($send),

@@ -82,3 +82,17 @@ if ($user['role'] === 'owner' && $family && count($storytellers) > 0):
 <?php endif; ?>
 
 <?= $devicesCard ?? '' ?>
+
+<?php $mine = Achievements::earnedByUser((int) $user['id']); ?>
+<section class="card" id="badges">
+  <h2>Your helper badges</h2>
+  <p class="muted small">Earned by helping storytellers tell their stories.</p>
+  <div class="badge-grid">
+    <?php foreach (Achievements::FAMILY_BADGES as $code => [$name, $how, , $icon]): $got = isset($mine[$code]); ?>
+      <div class="badge-card<?= $got ? '' : ' locked' ?>">
+        <?= render_partial('badge', ['icon' => $icon, 'earned' => $got]) ?>
+        <div><strong><?= e($name) ?></strong><span class="how"><?= e($how) ?></span></div>
+      </div>
+    <?php endforeach; ?>
+  </div>
+</section>

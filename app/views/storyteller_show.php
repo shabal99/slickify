@@ -7,6 +7,7 @@ $catLabel = ['fact' => 'Fact', 'story' => 'Story', 'view' => 'View on life'];
   <div>
     <h1><?= e($st['name']) ?></h1>
     <p class="muted">Born <?= (int) $st['birth_year'] ?> · <?= $st['status'] === 'paused' ? 'Paused' : 'Questions ' . e(str_replace('_', ' ', $st['frequency'])) . ' at ' . e(hour_label((int) $st['send_hour'])) ?></p>
+    <?= badge_strip($st, '/storytellers/' . (int) $st['id'] . '/badges') ?>
   </div>
   <div class="actions">
     <?php if ($isOwner): ?>

@@ -120,6 +120,7 @@ final class Facts
         [$answer, $names] = (Ai::key() !== '' || getenv('SLICKIFY_FAKE_AI_FACTS')) ? self::readWithAi($a['question'], $text) : self::guess($text);
         if ($answer !== null) {
             self::set((int) $a['storyteller_id'], $a['fact_key'], $answer, $names, (int) $a['id']);
+            Achievements::check((int) $a['storyteller_id']);
         }
     }
 

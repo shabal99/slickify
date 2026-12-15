@@ -1,4 +1,7 @@
 <p style="margin:0 0 16px;">Hi <?= e($first) ?>,</p>
+<?php if (!empty($celebrate)): ?>
+  <p style="margin:0 0 20px;padding:12px 16px;background:#fbeee6;border-radius:8px;color:#7a3e2b;font-weight:bold;"><?= e($celebrate) ?></p>
+<?php endif; ?>
 <?php if ($gentle): ?>
   <p style="margin:0 0 20px;">Just one today, and a sentence or two is plenty:</p>
   <p style="margin:0 0 <?= question_prompts($questions[0]) ? '6' : '24' ?>px;font-size:21px;font-weight:bold;"><?= e($questions[0]['text']) ?></p>

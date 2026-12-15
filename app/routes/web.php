@@ -282,6 +282,12 @@ return [
         redirect('/storytellers/' . $st['id']);
     }],
 
+    ['GET', '/storytellers/(?<id>\d+)/badges', function (string $id) {
+        $user = require_user();
+        $st = account_storyteller((int) $id);
+        view('badges', badges_view($st, (int) $st['user_id'] === (int) $user['id'], "/storytellers/$id"));
+    }],
+
     ['GET', '/storytellers/(?<id>\d+)/about', function (string $id) {
         $user = require_user();
         $st = account_storyteller((int) $id);
@@ -363,6 +369,12 @@ return [
         redirect("/a/$token/stories");
     }],
 
+    ['GET', '/a/(?<token>[a-f0-9]{32})/badges', function (string $token) {
+        [, $st] = teller($token);
+        require_teller_signin($st, $token);
+        view('badges', badges_view($st, true, "/a/$token/stories") + ['navToken' => $token], 'layout_teller');
+    }],
+
     // Her own book draft, with every protected word showing.
     ['GET', '/a/(?<token>[a-f0-9]{32})/book', function (string $token) {
         [, $st] = teller($token);
@@ -384,6 +396,8 @@ return [
                 ? q('DELETE FROM reactions WHERE id = ?', [$existing['id']])
                 : insert('reactions', ['answer_id' => $a['id'], 'user_id' => $user['id'], 'kind' => 'heart']);
         }
+        Achievements::check((int) $a['storyteller_id']);
+        Achievements::checkUser((int) $user['id']);
         redirect('/storytellers/' . $a['storyteller_id'] . '#answer-' . $a['id']);
     }],
 
@@ -511,9 +525,9 @@ return [
                 Answers::addImage($answerId, (int) $st['id'], (string) file_get_contents($photo['tmp_name']), $mime, (string) $photo['name']);
             }
         }
-        flash(Protect::$lastMasked
+        flash(with_celebration(Protect::$lastMasked
             ? 'Saved. We spotted a card or SIN number in your answer and protected it, so only you can see it.'
-            : "Saved. Thank you! Want help writing it up? Open My stories and tap 'Help me write this up'.");
+            : "Saved. Thank you! Want help writing it up? Open My stories and tap 'Help me write this up'.", $st));
         redirect('/a/' . $token);
     }],
 
@@ -537,7 +551,7 @@ return [
         $send = answer_send($token);
         $st = one('SELECT * FROM storytellers WHERE id = ?', [$send['storyteller_id']]);
         save_free_story($st, '/a/' . $token . '/tell');
-        flash('Saved. Thank you for sharing that.');
+        flash(with_celebration('Saved. Thank you for sharing that.', $st));
         redirect('/a/' . $token . '/stories');
     }],
 
@@ -770,7 +784,8 @@ return [
         $user = require_user();
         $st = account_storyteller((int) $id);
         save_free_story($st, '/storytellers/' . $st['id'] . '/tell', added_by_for($st, $user));
-        flash('Saved.');
+        Achievements::checkUser((int) $user['id']);
+        flash((int) $st['user_id'] === (int) $user['id'] ? with_celebration('Saved.', $st) : 'Saved.');
         redirect('/storytellers/' . $st['id']);
     }],
 
@@ -1025,7 +1040,27 @@ function save_about(array $st): void
             Facts::clear((int) $st['id'], $key);
         }
     }
+    Achievements::check((int) $st['id']);
     flash('Saved. Questions will follow what you set here.');
+}
+
+/** A save message with any new badge or streak note added on. */
+function badges_view(array $st, bool $isSelf, string $back): array
+{
+    return ['title' => 'Badges', 'st' => $st, 'isSelf' => $isSelf, 'back' => $back,
+        'earned' => Achievements::earned((int) $st['id']), 'streak' => Achievements::streak($st)];
+}
+
+function badge_strip(array $st, string $link): string
+{
+    return render_partial('badge_strip', ['st' => $st, 'link' => $link,
+        'earned' => Achievements::earned((int) $st['id']), 'streak' => Achievements::streak($st)]);
+}
+
+function with_celebration(string $message, array $st): string
+{
+    $extra = Achievements::celebration((int) $st['id']);
+    return $extra ? "$message $extra" : $message;
 }
 
 function book_export(array $st, string $mode, ?string $back = null): void

@@ -60,6 +60,7 @@ final class FollowUps
                 'category'         => $category,
                 'era'              => $era,
                 'type'             => 'followup',
+                'prompts'          => self::ideas($item['ideas'] ?? null),
                 'storyteller_id'   => $st['id'],
                 'source_answer_id' => $answerId,
                 'approved'         => $self ? 1 : 0,
@@ -80,14 +81,34 @@ final class FollowUps
             . "Rules: at most " . self::MAX_PER_STORY . " questions, fewer or none if nothing is worth asking. Each under 25 words, plain and "
             . "kind, addressed directly to the storyteller as \"you\". Never ask about anything already answered in the story. Never repeat or "
             . "closely rephrase an existing question. Markers like [[private:12]] hide private details: never ask about them or guess them. Avoid prying into trauma, health or money unless the story invites it. Use Canadian "
-            . "spelling. Do not use em dashes. Reply with JSON only: {\"questions\":[{\"text\":\"...\",\"category\":\"story|fact|view\","
-            . "\"age\":number or null}]}. \"age\" is how old they were at the time the follow-up is about, if you can tell.";
-        $user = "Storyteller: $first, born {$st['birth_year']} (now about $age).\n"
+            . "spelling. Do not use em dashes. Only ask about children, grandchildren or a spouse if the story or the family facts show "
+            . "they have them, and use their names when you know them. Ask only about things they could remember or would have been told. "
+            . "For each question also give 3 short \"ideas\": prompts of under 15 words that help them think of what to say. "
+            . "Reply with JSON only: {\"questions\":[{\"text\":\"...\",\"category\":\"story|fact|view\","
+            . "\"age\":number or null,\"ideas\":[\"...\",\"...\",\"...\"]}]}. \"age\" is how old they were at the time the follow-up is about, if you can tell.";
+        $family = Facts::summary((int) $st['id']);
+        $user = "Storyteller: $first, born {$st['birth_year']} (now about $age).\n" . ($family !== '' ? "$family\n" : '')
             . ($a['question'] ? "They were answering: {$a['question']}\n" : "They told this story without a question.\n")
             . "Their story:\n\"\"\"\n" . mb_substr((string) $a['text_raw'], 0, 8000) . "\n\"\"\"\n\n"
             . ($existing ? "Questions already planned, do not repeat these:\n- " . implode("\n- ", array_slice($existing, 0, 40)) . "\n" : '')
             . ($self ? '' : "Write the questions to $first directly.\n");
         return ['system' => $system, 'user' => $user];
+    }
+
+    /** Up to three short prompts from the AI, cleaned, as JSON for questions.prompts. */
+    private static function ideas(mixed $raw): ?string
+    {
+        if (!is_array($raw)) {
+            return null;
+        }
+        $ideas = [];
+        foreach (array_slice($raw, 0, 3) as $i) {
+            $i = trim(preg_replace('/\s*[—–]\s*/u', ', ', (string) $i));
+            if ($i !== '' && mb_strlen($i) <= 150) {
+                $ideas[] = $i;
+            }
+        }
+        return $ideas ? json_encode($ideas) : null;
     }
 
     private static function ask(array $prompt): array

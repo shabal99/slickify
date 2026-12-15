@@ -33,6 +33,10 @@ function add_column(string $table, string $column, string $ddl): void
         echo "Added $table.$column\n";
     }
 }
+add_column('questions', 'fact_key', 'fact_key VARCHAR(16) NULL AFTER type');
+add_column('questions', 'requires', 'requires VARCHAR(32) NULL AFTER fact_key');
+add_column('questions', 'prompts', 'prompts TEXT NULL AFTER requires');
+q("ALTER TABLE questions MODIFY type ENUM('library','age_prompt','family','followup','foundation') NOT NULL DEFAULT 'library'");
 add_column('users', 'session_gen', 'session_gen INT UNSIGNED NOT NULL DEFAULT 0');
 add_column('storytellers', 'session_gen', 'session_gen INT UNSIGNED NOT NULL DEFAULT 0');
 add_column('users', 'signup_for', "signup_for ENUM('self','family') NOT NULL DEFAULT 'family' AFTER role");
@@ -111,6 +115,16 @@ foreach ([
         => 'If you have children, what was each of them like as a baby?',
     'What is your full name, and is there a story behind it?'
         => 'Is there a story behind your name?',
+    'If you have children, what was each of them like as a baby?'
+        => 'What was each of your children like as a baby?',
+    'If you are a parent, tell me about the day your first child was born.'
+        => 'Tell me about the day your first child was born.',
+    'If you are a parent, what did you hope your children would learn from you?'
+        => 'What did you hope your children would learn from you?',
+    'When did you become a grandparent, if you have?'
+        => 'When did you become a grandparent?',
+    'Tell me about the first time you held a grandchild, if you have one.'
+        => 'Tell me about the first time you held a grandchild.',
 ] as $old => $new) {
     q('UPDATE questions SET text = ? WHERE text = ? AND storyteller_id IS NULL', [$new, $old]);
 }
@@ -148,6 +162,37 @@ foreach ($ages as $age) {
 foreach ([10, 13, 16, 18, 21, 25, 30, 35, 40, 50, 60, 70] as $age) {
     $added += (int) add_question("What do you remember about the year you turned $age? Where were you living, and what was going on?", 'fact', Eras::forAge($age), 'age_prompt', $age);
 }
+
+// Getting to know you: foundational questions whose answers decide which questions make sense.
+$foundation = [
+    'children'      => ["Do you have any children? If you do, what are their first names, and roughly how old are they?",
+                        ["Include stepchildren and children you raised, if you like.", "If you don't have children, just say so. We'll ask about the young people in your life instead."]],
+    'grandchildren' => ["Do you have any grandchildren? If you do, what are their first names?",
+                        ["Include step-grandchildren if you like.", "Great-grandchildren too, if you have any."]],
+    'partner'       => ["Have you been married, or had a long-term partner?",
+                        ["You can share their first name, if you'd like.", "If you'd rather not say, that's fine too."]],
+    'siblings'      => ["Did you grow up with brothers or sisters? If you did, what are their first names?",
+                        ["Include half and step siblings if you like.", "Were you the oldest, youngest, or somewhere in the middle?"]],
+];
+foreach ($foundation as $fact => [$text, $ideas]) {
+    $row = one("SELECT id FROM questions WHERE fact_key = ? AND type = 'foundation' AND storyteller_id IS NULL", [$fact]);
+    if ($row) {
+        q('UPDATE questions SET text = ?, prompts = ? WHERE id = ?', [$text, json_encode($ideas), $row['id']]);
+    } else {
+        insert('questions', ['text' => $text, 'category' => 'fact', 'era' => 'whole_life', 'type' => 'foundation',
+            'fact_key' => $fact, 'prompts' => json_encode($ideas), 'easy' => 1]);
+        $added++;
+    }
+}
+
+// Prompts ("Need ideas?") and who each question is for.
+foreach (require ROOT . '/database/prompts.php' as $text => $p) {
+    q(
+        'UPDATE questions SET prompts = ?, requires = ?, min_age = COALESCE(?, min_age) WHERE text = ? AND storyteller_id IS NULL',
+        [json_encode($p['prompts']), $p['requires'] ?? null, $p['min_age'] ?? null, $text]
+    );
+}
+echo 'Questions with prompts: ' . one('SELECT COUNT(*) c FROM questions WHERE prompts IS NOT NULL AND storyteller_id IS NULL')['c'] . "\n";
 
 $total = (int) one('SELECT COUNT(*) c FROM questions WHERE storyteller_id IS NULL')['c'];
 echo "Questions added: $added (library total: $total)\n";

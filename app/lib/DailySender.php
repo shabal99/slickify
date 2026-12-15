@@ -125,7 +125,8 @@ final class DailySender
 
         $lines = [];
         foreach (array_values($questions) as $i => $qq) {
-            $lines[] = ($i + 1) . '. ' . $qq['text'];
+            $ideas = question_prompts($qq);
+            $lines[] = ($i + 1) . '. ' . $qq['text'] . ($ideas ? "\n   Ideas: " . implode(' ', $ideas) : '');
         }
         $how = "Two ways to answer:\n"
             . "1. Reply to this email." . ($gentle ? '' : " Start your answer with the question's number so we know which one it's for.") . "\n"
@@ -133,7 +134,8 @@ final class DailySender
             . "Want help writing it up? Open the link, go to My stories and choose 'Help me write this up'. "
             . "You'll see a tidied version and a fuller version of your story, and you decide which to use.\n";
         $text = $gentle
-            ? "Hi $first,\n\nJust one today, and a sentence or two is plenty:\n\n{$questions[0]['text']}\n\n$how"
+            ? "Hi $first,\n\nJust one today, and a sentence or two is plenty:\n\n{$questions[0]['text']}\n"
+              . (question_prompts($questions[0]) ? 'Ideas: ' . implode(' ', question_prompts($questions[0])) . "\n" : '') . "\n$how"
             : "Hi $first,\n\nPick one, or more if you're in the mood.\n\n" . implode("\n\n", $lines) . "\n\n$how"
               . "\nSomething else on your mind? Tell any story: $link/tell\n";
 

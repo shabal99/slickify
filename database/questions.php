@@ -121,14 +121,14 @@ return [
     'building' => [
         'fact' => [
             'Where were you living and working in your thirties?',
-            'If you have children, what was each of them like as a baby?',
+            'What was each of your children like as a baby?',
             'What did a normal weekday look like for you in your thirties?',
             'What car did you drive in your thirties and forties?',
             'Who were your closest friends during these years?',
             'What did your family do for holidays and vacations in these years?',
         ],
         'story' => [
-            'If you are a parent, tell me about the day your first child was born.',
+            'Tell me about the day your first child was born.',
             'Tell me about a time you had to start over.',
             'Tell me about a proud moment at work.',
             'Tell me about a family tradition you started yourself.',
@@ -138,7 +138,7 @@ return [
         ],
         'view' => [
             'How did you balance work and home life?',
-            'If you are a parent, what did you hope your children would learn from you?',
+            'What did you hope your children would learn from you?',
             'Is there anything you would do differently as a parent or partner?',
             'What did success mean to you in your thirties?',
         ],
@@ -150,10 +150,10 @@ return [
             'What hobbies or interests did you pick up in your middle years?',
             'What was the best trip you took in these years?',
             'What jobs or roles did you have in your forties, fifties and sixties?',
-            'When did you become a grandparent, if you have?',
+            'When did you become a grandparent?',
         ],
         'story' => [
-            'Tell me about the first time you held a grandchild, if you have one.',
+            'Tell me about the first time you held a grandchild.',
             'Tell me about a big change you made in your middle years.',
             'Tell me about an accomplishment you are proud of outside of family.',
             'Tell me about a loss from these years and how you carried it.',

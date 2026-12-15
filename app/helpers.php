@@ -58,6 +58,13 @@ function encrypt_story_fields(array $fields): array
     return $fields;
 }
 
+/** A question's "Need ideas?" prompts. */
+function question_prompts(array $q): array
+{
+    $p = json_decode((string) ($q['prompts'] ?? ''), true);
+    return is_array($p) ? array_values(array_filter(array_map('strval', $p), fn ($s) => trim($s) !== '')) : [];
+}
+
 function enc(?string $plain): ?string
 {
     return Crypto::enc($plain);

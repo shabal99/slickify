@@ -282,6 +282,21 @@ return [
         redirect('/storytellers/' . $st['id']);
     }],
 
+    ['GET', '/storytellers/(?<id>\d+)/about', function (string $id) {
+        $user = require_user();
+        $st = account_storyteller((int) $id);
+        about_access($user, $st);
+        view('about', about_view($st, (int) $st['user_id'] === (int) $user['id'], "/storytellers/$id/about", "/storytellers/$id"));
+    }],
+
+    ['POST', '/storytellers/(?<id>\d+)/about', function (string $id) {
+        $user = require_user();
+        $st = account_storyteller((int) $id);
+        about_access($user, $st);
+        save_about($st);
+        redirect("/storytellers/$id");
+    }],
+
     ['POST', '/storytellers/(?<id>\d+)/send-now', function (string $id) {
         require_owner();
         $st = account_storyteller((int) $id);
@@ -333,6 +348,19 @@ return [
         $st = account_storyteller((int) $id);
         // The storyteller sees her own protected words; family sees only what she shared with them.
         book_export($st, (int) ($st['user_id'] ?? 0) === (int) $user['id'] ? 'teller' : 'family');
+    }],
+
+    ['GET', '/a/(?<token>[a-f0-9]{32})/about', function (string $token) {
+        [, $st] = teller($token);
+        require_teller_signin($st, $token);
+        view('about', about_view($st, true, "/a/$token/about", "/a/$token/stories") + ['navToken' => $token], 'layout_teller');
+    }],
+
+    ['POST', '/a/(?<token>[a-f0-9]{32})/about', function (string $token) {
+        [, $st] = teller($token);
+        require_teller_signin($st, $token);
+        save_about($st);
+        redirect("/a/$token/stories");
     }],
 
     // Her own book draft, with every protected word showing.
@@ -974,6 +1002,32 @@ function devices_card(string $kind, int $id, string $action): string
     ]);
 }
 
+/** The account owner, or the storyteller themselves, can set life facts. */
+function about_access(array $user, array $st): void
+{
+    if ($user['role'] !== 'owner' && (int) $st['user_id'] !== (int) $user['id']) {
+        abort(403, 'Only the account owner or the storyteller can change this.');
+    }
+}
+
+function about_view(array $st, bool $isSelf, string $action, string $back): array
+{
+    return ['title' => 'About', 'st' => $st, 'facts' => Facts::forStoryteller((int) $st['id']), 'isSelf' => $isSelf, 'action' => $action, 'back' => $back];
+}
+
+function save_about(array $st): void
+{
+    foreach (array_keys(Facts::KEYS) as $key) {
+        $ans = post($key);
+        if ($ans === 'yes' || $ans === 'no') {
+            Facts::set((int) $st['id'], $key, $ans, post($key . '_names'));
+        } else {
+            Facts::clear((int) $st['id'], $key);
+        }
+    }
+    flash('Saved. Questions will follow what you set here.');
+}
+
 function book_export(array $st, string $mode, ?string $back = null): void
 {
     $answers = all(
@@ -1063,6 +1117,7 @@ function save_story_edit(array $a): void
         "UPDATE answers SET text_raw = ?, title = ?, text_original = COALESCE(text_original, ?), edited_at = ?, version_used = 'edited' WHERE id = ?",
         [enc($text), enc($a['question_id'] ? $a['title'] : ($title !== '' ? $title : null)), enc($a['text_raw']), now(), $a['id']]
     );
+    Facts::queue((int) $a['id']);
     if (Protect::autoMask((int) $a['id'])) {
         flash('Saved. We spotted a card or SIN number and protected it, so only you can see it.');
     }

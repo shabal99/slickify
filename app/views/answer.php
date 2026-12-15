@@ -9,6 +9,14 @@ $catLabel = ['fact' => 'A quick one', 'story' => 'A story', 'view' => 'Your view
   <section class="card question<?= $done ? ' done' : '' ?>" id="q<?= $qid ?>">
     <p class="meta"><?= e($catLabel[$qq['category']]) ?><?= $done ? ' · Answered, thank you' : '' ?></p>
     <h2><?= e($qq['text']) ?></h2>
+    <?php if ($ideas = question_prompts($qq)): ?>
+      <details class="ideas">
+        <summary>Need ideas?</summary>
+        <ul>
+          <?php foreach ($ideas as $idea): ?><li><?= e($idea) ?></li><?php endforeach; ?>
+        </ul>
+      </details>
+    <?php endif; ?>
 
     <details<?= $done ? '' : ' open' ?>>
       <summary><?= $done ? 'Add more to this answer' : 'Answer this one' ?></summary>

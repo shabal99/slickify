@@ -614,6 +614,47 @@ check(!one("SELECT id FROM questions WHERE text LIKE '%full names%' OR text LIKE
 $r = http('GET', '/safety', null, 'stranger');
 check($r['status'] === 200 && str_contains($r['body'], 'Protect a single detail') && str_contains(http('GET', '/')['body'], '/safety'), 'the Is my story safe? page is public and linked');
 
+echo "Getting to know you and question prompts\n";
+$r = http('GET', '/a/' . $send['token'], null, 'mom');
+check(str_contains($r['body'], 'Need ideas?'), 'the answer page offers ideas under a question');
+$momRow = one('SELECT * FROM storytellers WHERE id = ?', [$stId]);
+DailySender::extra($momRow);
+check(str_contains((string) (last_mail('mom@example.com', 'Ideas:')['text'] ?? ''), 'Ideas:'), 'question emails show ideas under each question');
+q('DELETE FROM storyteller_facts WHERE storyteller_id = ?', [$stId]);
+// Start as if none of the getting-to-know-you questions had been sent yet.
+q("DELETE sq FROM send_questions sq JOIN sends s ON s.id = sq.send_id JOIN questions q ON q.id = sq.question_id WHERE s.storyteller_id = ? AND q.type = 'foundation'", [$stId]);
+$needs = 0; $firstFoundation = null;
+for ($i = 0; $i < 40; $i++) {
+    foreach (QuestionPicker::pick($momRow)['questions'] as $qq) {
+        $needs += $qq['requires'] ? 1 : 0;
+        $firstFoundation ??= $qq['type'] === 'foundation' ? $qq['fact_key'] : null;
+    }
+}
+check($needs === 0, 'no questions about children, grandchildren or a partner until we know they apply');
+check(in_array($firstFoundation, ['children', 'partner', 'siblings'], true), 'a getting-to-know-you question goes out first');
+$childQ = (int) one("SELECT id FROM questions WHERE type = 'foundation' AND fact_key = 'children'")['id'];
+Answers::addText($momRow, $childQ, null, 'web', 'No, we never had any.', 1.0);
+Jobs::run();
+check((Facts::forStoryteller($stId)['children']['answer'] ?? '') === 'no', 'a "no" answer is understood without AI');
+$next = array_values(array_filter(QuestionPicker::pick($momRow)['questions'], fn ($qq) => $qq['type'] === 'foundation'));
+check(($next[0]['fact_key'] ?? '') === 'partner', 'then the next getting-to-know-you question goes out');
+check(!Facts::allows('has_children', Facts::forStoryteller($stId)) && Facts::allows(null, []), 'questions about children stay out when there are none');
+putenv('SLICKIFY_FAKE_AI_FACTS=' . json_encode(['answer' => 'yes', 'names' => 'Shawn (53), Mark (50)']));
+Answers::addText($momRow, $childQ, null, 'web', 'Two boys, Shawn is 53 and Mark is 50.', 1.0);
+Jobs::run();
+putenv('SLICKIFY_FAKE_AI_FACTS');
+$cf = Facts::forStoryteller($stId)['children'] ?? [];
+check(($cf['answer'] ?? '') === 'yes' && $cf['names'] === 'Shawn (53), Mark (50)', 'the AI reads yes and the names from an answer');
+check(str_starts_with(q("SELECT names FROM storyteller_facts WHERE storyteller_id = ? AND fact = 'children'", [$stId])->fetch()['names'], Crypto::PREFIX), 'names are stored encrypted');
+check(Facts::allows('has_children', Facts::forStoryteller($stId)) && str_contains(Facts::summary($stId), 'Shawn (53)'), 'questions about children open up, and follow-ups know the names');
+$r = http('GET', '/a/' . $send['token'] . '/about', null, 'mom');
+check($r['status'] === 200 && str_contains($r['body'], 'About you') && str_contains($r['body'], 'Mark (50)'), 'she can see and change her details on About you');
+http('POST', '/a/' . $send['token'] . '/about', ['_csrf' => csrf_from($r['body']), 'children' => 'yes', 'children_names' => 'Shawn (53), Mark (50)', 'partner' => 'yes', 'partner_names' => 'Robert', 'grandchildren' => '', 'siblings' => 'no'], 'mom');
+$ff = Facts::forStoryteller($stId);
+check(($ff['partner']['names'] ?? '') === 'Robert' && ($ff['siblings']['answer'] ?? '') === 'no' && !isset($ff['grandchildren']), 'saving About you sets, changes and clears details');
+check(http('GET', "/storytellers/$stId/about")['status'] === 200, 'the account owner can open Family details');
+check(!str_contains(http('GET', '/a/' . $send['token'] . '/about', null, 'fwd')['body'], 'First names'), 'a forwarded link cannot see or change them');
+
 echo "New devices and signing out everywhere\n";
 $r = http('GET', '/login', null, 'momtablet');
 http('POST', '/storyteller-signin', ['_csrf' => csrf_from($r['body']), 'email' => 'mom@example.com'], 'momtablet');

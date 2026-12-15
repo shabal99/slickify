@@ -61,7 +61,10 @@ CREATE TABLE IF NOT EXISTS questions (
   text VARCHAR(500) NOT NULL,
   category ENUM('fact','story','view') NOT NULL,
   era ENUM('early_childhood','childhood','teens','young_adult','building','middle','later','whole_life') NOT NULL,
-  type ENUM('library','age_prompt','family','followup') NOT NULL DEFAULT 'library',
+  type ENUM('library','age_prompt','family','followup','foundation') NOT NULL DEFAULT 'library',
+  fact_key VARCHAR(16) NULL,
+  requires VARCHAR(32) NULL,
+  prompts TEXT NULL,
   min_age TINYINT UNSIGNED NULL,
   easy TINYINT(1) NOT NULL DEFAULT 0,
   storyteller_id INT UNSIGNED NULL,
@@ -159,6 +162,17 @@ CREATE TABLE IF NOT EXISTS jobs (
   last_error TEXT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY ix_jobs_pick (status, run_after)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS storyteller_facts (
+  storyteller_id INT UNSIGNED NOT NULL,
+  fact VARCHAR(16) NOT NULL,
+  answer ENUM('yes','no') NOT NULL,
+  names TEXT NULL,
+  answer_id INT UNSIGNED NULL,
+  updated_at DATETIME NOT NULL,
+  PRIMARY KEY (storyteller_id, fact),
+  CONSTRAINT fk_sf_st FOREIGN KEY (storyteller_id) REFERENCES storytellers(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS protected_details (

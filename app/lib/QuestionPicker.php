@@ -16,6 +16,11 @@ final class QuestionPicker
 {
     private const CATEGORIES = ['fact', 'story', 'view'];
     private const RESEND_AFTER_DAYS = 30;
+    /** Foundational questions go out in this order, one per send, until each fact is known. */
+    private const FOUNDATION_ORDER = ['children', 'partner', 'siblings', 'grandchildren'];
+
+    /** Life facts of the storyteller being picked for. */
+    private static array $facts = [];
 
     /** @return array{era:string, questions:array<int,array>} */
     public static function pick(array $st, string $kind = 'daily', ?string $forceEra = null): array
@@ -23,13 +28,19 @@ final class QuestionPicker
         $stId = (int) $st['id'];
         $age = Eras::age((int) $st['birth_year']);
         $history = self::history($stId);
+        self::$facts = Facts::forStoryteller($stId);
 
         $era = $forceEra ?? self::chooseEra($st, $age, $history);
 
         $categories = $kind === 'gentle' ? ['fact'] : self::CATEGORIES;
         $questions = [];
         $personalUsed = false;
+        $foundation = self::foundation($age, $history);
         foreach ($categories as $cat) {
+            if ($cat === 'fact' && $foundation) {
+                $questions[] = $foundation;
+                continue;
+            }
             $q = self::pickOne($stId, $age, $era, $cat, $history, !$personalUsed)
                 ?? self::pickOne($stId, $age, 'whole_life', $cat, $history, !$personalUsed);
             if ($q) {
@@ -101,13 +112,31 @@ final class QuestionPicker
 
     private static function candidates(int $stId, int $age, string $era, string $category): array
     {
-        return all(
+        $rows = all(
             "SELECT * FROM questions
-             WHERE era = ? AND category = ? AND approved = 1
+             WHERE era = ? AND category = ? AND approved = 1 AND type <> 'foundation'
                AND (storyteller_id IS NULL OR storyteller_id = ?)
                AND (min_age IS NULL OR min_age <= ?)",
             [$era, $category, $stId, $age]
         );
+        // Leave out questions about children, grandchildren or a partner until we know they apply.
+        return array_values(array_filter($rows, fn ($q) => Facts::allows($q['requires'], self::$facts)));
+    }
+
+    /** The next "Getting to know you" question still to ask, if any. */
+    private static function foundation(int $age, array $history): ?array
+    {
+        $rows = [];
+        foreach (all("SELECT * FROM questions WHERE type = 'foundation' AND approved = 1 AND storyteller_id IS NULL") as $q) {
+            $rows[$q['fact_key']] = $q;
+        }
+        foreach (self::FOUNDATION_ORDER as $fact) {
+            $q = $rows[$fact] ?? null;
+            if ($q && Facts::foundationReady($fact, self::$facts, $age) && self::usable($q, $history) > 0) {
+                return $q;
+            }
+        }
+        return null;
     }
 
     private static function usable(array $q, array $history): int

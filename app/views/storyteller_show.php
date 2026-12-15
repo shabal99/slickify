@@ -12,6 +12,7 @@ $catLabel = ['fact' => 'Fact', 'story' => 'Story', 'view' => 'View on life'];
     <?php if ($isOwner): ?>
       <form method="post" action="/storytellers/<?= (int) $st['id'] ?>/send-now" class="inline"><?= csrf_field() ?><button class="btn secondary">Send questions now</button></form>
       <a class="btn secondary" href="/storytellers/<?= (int) $st['id'] ?>/settings">Settings</a>
+      <a class="btn secondary" href="/storytellers/<?= (int) $st['id'] ?>/about">Family details</a>
     <?php endif; ?>
     <a class="btn" href="/storytellers/<?= (int) $st['id'] ?>/tell"><?= $isSelf ? 'Tell a story' : 'Add a story' ?></a>
     <a class="btn secondary" href="/storytellers/<?= (int) $st['id'] ?>/export">Book draft</a>

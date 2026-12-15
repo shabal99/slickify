@@ -26,6 +26,7 @@ final class Answers
         self::touch($st);
         if (mb_strlen(trim($text)) > 0) {
             Protect::autoMask($id);
+            Facts::queue($id);
             FollowUps::queue($id);
         }
         return $id;

@@ -1,12 +1,14 @@
 <p style="margin:0 0 16px;">Hi <?= e($first) ?>,</p>
 <?php if ($gentle): ?>
   <p style="margin:0 0 20px;">Just one today, and a sentence or two is plenty:</p>
-  <p style="margin:0 0 24px;font-size:21px;font-weight:bold;"><?= e($questions[0]['text']) ?></p>
+  <p style="margin:0 0 <?= question_prompts($questions[0]) ? '6' : '24' ?>px;font-size:21px;font-weight:bold;"><?= e($questions[0]['text']) ?></p>
+  <?php if ($ideas = question_prompts($questions[0])): ?><p style="margin:0 0 24px;font-size:15px;color:#6b5b52;">Ideas: <?= e(implode(' ', $ideas)) ?></p><?php endif; ?>
   <p style="margin:0 0 20px;">Just reply to this email with your answer.</p>
 <?php else: ?>
   <p style="margin:0 0 20px;">Today's questions are about <strong><?= e($eraPhrase) ?></strong>. Pick one, or more if you're in the mood.</p>
   <?php foreach (array_values($questions) as $i => $qq): ?>
-    <p style="margin:0 0 18px;"><span style="color:#7a3e2b;font-weight:bold;"><?= $i + 1 ?>.</span> <?= e($qq['text']) ?></p>
+    <p style="margin:0 0 <?= question_prompts($qq) ? '4' : '18' ?>px;"><span style="color:#7a3e2b;font-weight:bold;"><?= $i + 1 ?>.</span> <?= e($qq['text']) ?></p>
+    <?php if ($ideas = question_prompts($qq)): ?><p style="margin:0 0 18px;padding-left:18px;font-size:15px;color:#6b5b52;">Ideas: <?= e(implode(' ', $ideas)) ?></p><?php endif; ?>
   <?php endforeach; ?>
 <?php endif; ?>
 <p style="margin:28px 0 8px;"><strong>Two ways to answer:</strong></p>

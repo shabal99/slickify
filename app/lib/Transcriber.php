@@ -42,6 +42,7 @@ final class Transcriber
         }
         q("UPDATE answers SET text_raw = ?, transcript_status = 'done' WHERE id = ?", [enc(trim($json['text'])), $answerId]);
         Protect::autoMask($answerId);
+        Facts::queue($answerId);
         FollowUps::queue($answerId);
     }
 }

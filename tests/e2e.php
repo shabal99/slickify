@@ -727,6 +727,14 @@ q('UPDATE storytellers SET best_streak = 0 WHERE id = ?', [$stId]);
 check(Achievements::streakMessage(['id' => 999999, 'frequency' => 'daily', 'timezone' => 'America/Edmonton', 'best_streak' => 0]) === null, 'no streak line before there is anything to celebrate');
 check(str_contains((string) Achievements::streakMessage(['id' => 999999, 'frequency' => 'daily', 'timezone' => 'America/Edmonton', 'best_streak' => 9]), 'Welcome back! Your personal best is 9 days'), 'after a break it welcomes her back and shows her best');
 
+$dash = http('GET', '/dashboard', null, 'self')['body'];
+check(str_contains($dash, 'href="/share"') && str_contains($dash, 'Share a story'), 'someone telling their own story can reach Share from the dashboard');
+$sr = http('GET', '/share', null, 'self');
+check($sr['status'] === 302 && preg_match('#/a/[a-f0-9]{32}/share#', $sr['location']), 'Share a story opens their own Share page');
+check(!str_contains(http('GET', '/dashboard')['body'], 'href="/share"'), 'family members who are not storytellers do not get the button');
+$selfShare = http('GET', parse_url($sr['location'], PHP_URL_PATH), null, 'self')['body'];
+check(str_contains($selfShare, 'How do you feel like sharing today?') && str_contains($selfShare, 'Your life story so far'), 'and they see it as the storyteller, signed in');
+
 echo "The companion\n";
 $r = http('GET', '/a/' . $send['token'] . '/talk', null, 'mom');
 check($r['status'] === 200 && str_contains($r['body'], 'Talk with Ellie') && preg_match('#class="active"[^>]*>Share</a>#', $r['body']), 'storytellers have a Talk page, under the Share tab');

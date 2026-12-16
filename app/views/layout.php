@@ -22,6 +22,7 @@
     <?= render_partial('logo', ['logoHref' => $me ? '/dashboard' : '/']) ?>
     <nav>
       <?php if ($me): ?>
+        <?php if (!empty($me['is_storyteller'])): ?><a href="/share">Share a story</a><?php endif; ?>
         <a href="/dashboard">Storytellers</a>
         <a href="/account">Account</a>
         <form method="post" action="/logout" class="inline"><?= csrf_field() ?><button class="link">Sign out</button></form>

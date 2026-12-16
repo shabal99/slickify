@@ -254,6 +254,9 @@ function current_user(): ?array
     if ($user === false) {
         $id = $_SESSION['user_id'] ?? null;
         $user = $id ? one('SELECT * FROM users WHERE id = ?', [$id]) : null;
+        if ($user) {
+            $user['is_storyteller'] = (bool) one('SELECT id FROM storytellers WHERE user_id = ? LIMIT 1', [$user['id']]);
+        }
     }
     return $user;
 }

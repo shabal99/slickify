@@ -374,6 +374,23 @@ return [
         view('badges', badges_view($st, true, "/a/$token/stories") + ['navToken' => $token], 'layout_teller');
     }],
 
+    // An account holder telling their own story: straight to their Share page.
+    ['GET', '/share', function () {
+        $user = require_user();
+        $st = one('SELECT * FROM storytellers WHERE user_id = ? ORDER BY id LIMIT 1', [$user['id']]);
+        if (!$st) {
+            flash("You're not set up as a storyteller yet. Add yourself to start telling your own story.");
+            redirect('/dashboard');
+        }
+        $send = one("SELECT token FROM sends WHERE storyteller_id = ? AND sent_at > ? ORDER BY sent_at DESC, id DESC LIMIT 1",
+            [$st['id'], gmdate('Y-m-d H:i:s', time() - 50 * 86400)]);
+        if (!$send) {
+            DailySender::extra($st); // first questions, so the Share page has a home
+            $send = one('SELECT token FROM sends WHERE storyteller_id = ? ORDER BY id DESC LIMIT 1', [$st['id']]);
+        }
+        redirect('/a/' . $send['token'] . '/share');
+    }],
+
     // ---------- Share: the storyteller's home, three ways to share ----------
 
     ['GET', '/a/(?<token>[a-f0-9]{32})/share', function (string $token) {

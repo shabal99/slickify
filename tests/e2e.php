@@ -710,8 +710,9 @@ q('DELETE FROM storytellers WHERE id = ?', [$sid]);
 
 echo "Share page\n";
 $r = http('GET', '/a/' . $send['token'] . '/share', null, 'mom');
-check($r['status'] === 200 && str_contains($r['body'], 'How would you like to share today?'), 'storytellers have a Share page');
-check(str_contains($r['body'], 'Have a conversation') && str_contains($r['body'], 'Answer today') && str_contains($r['body'], 'Tell a story of your own'), 'it offers the three paths');
+check($r['status'] === 200 && str_contains($r['body'], 'How do you feel like sharing today?'), 'storytellers have a Share page');
+check(str_contains($r['body'], 'up for a chat') && str_contains($r['body'], 'Just a quick one') && str_contains($r['body'], 've got a story in mind'), 'it offers the paths, voice first');
+check(strpos($r['body'], 'up for a chat') < strpos($r['body'], 'Just a quick one'), 'the conversation comes first');
 check((bool) preg_match('/Good (morning|afternoon|evening), [^<]+!/', $r['body']), 'the header greets her for her time of day');
 check(str_contains($r['body'], 'Your life story so far') && str_contains($r['body'], ' stories'), 'it shows her stories so far, not a percentage');
 check(!str_contains($r['body'], '% told'), 'no percentage anywhere on it');

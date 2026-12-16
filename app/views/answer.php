@@ -29,7 +29,7 @@ $catLabel = ['fact' => 'A quick one', 'story' => 'A story', 'view' => 'Your view
         <button class="btn">Save my answer</button>
       </form>
 
-      <div class="recorder" data-url="/a/<?= e($send['token']) ?>/voice" data-question="<?= $qid ?>">
+      <div class="recorder" id="r<?= $qid ?>" data-url="/a/<?= e($send['token']) ?>/voice" data-question="<?= $qid ?>">
         <p class="or">or</p>
         <button type="button" class="btn record">&#9679; Record my answer</button>
         <p class="rec-status" aria-live="polite"></p>

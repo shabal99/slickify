@@ -195,3 +195,29 @@ details summary { cursor: pointer; color: var(--accent); font-weight: 600; margi
 .talk-text-switch { margin: 8px 0 16px; }
 .talk-text-switch summary { cursor: pointer; color: var(--accent); }
 .talk-text-form textarea { width: 100%; margin-top: 10px; }
+
+/* Share page */
+.header-right { display: flex; align-items: center; gap: 16px; }
+.greeting { color: var(--muted); font-size: .95rem; font-weight: 500; }
+.share-intro h1 { margin-bottom: 6px; }
+.share-intro .lede { margin: 0 0 6px; }
+.streak-line { color: var(--accent); font-weight: 500; margin: 0 0 18px; }
+.paths { display: grid; grid-template-columns: 1fr; gap: 16px; margin: 8px 0 18px; }
+.path { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 12px; }
+.path p { margin: 0; }
+.path-head { display: flex; align-items: center; gap: 12px; }
+.path-head h2 { margin: 0; font-size: 1.35rem; }
+.path-icon { display: inline-flex; width: 44px; height: 44px; border-radius: 50%; background: #f6e7dc; color: var(--accent); align-items: center; justify-content: center; flex: none; }
+.path-btn { display: block; width: 100%; text-align: center; box-sizing: border-box; min-height: 48px; }
+.path form { margin: 0; }
+.path-two { display: flex; gap: 10px; }
+.path-two .path-btn { flex: 1; }
+.path-note { font-size: .88rem; color: var(--muted); }
+.path-feature { background: var(--accent); color: #fbf3ea; border-color: var(--accent); }
+.path-feature h2 { color: #fbf3ea; }
+.path-feature p { color: #f3e2d6; }
+.path-feature .path-icon { background: #9a5640; color: #fbf3ea; }
+.path-feature .path-btn { background: #fbf3ea; color: var(--accent); }
+.story-strip { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #fbeee6; border-radius: 14px; padding: 16px 18px; text-decoration: none; color: inherit; margin-bottom: 20px; }
+.strip-link { color: var(--accent); font-weight: 600; white-space: nowrap; }
+@media (max-width: 560px) { .greeting { font-size: .85rem; } .story-strip { flex-direction: column; align-items: flex-start; gap: 6px; } }

@@ -26,7 +26,7 @@ $maxAge = Eras::age((int) $st['birth_year']);
     <button class="btn">Save this story</button>
   </form>
 
-  <div class="recorder" data-url="<?= e($base) ?>/tell/voice">
+  <div class="recorder" id="record" data-url="<?= e($base) ?>/tell/voice">
     <p class="or">or</p>
     <button type="button" class="btn record">&#9679; Record it instead</button>
     <p class="rec-status" aria-live="polite"></p>

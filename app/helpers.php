@@ -65,6 +65,19 @@ function question_prompts(array $q): array
     return is_array($p) ? array_values(array_filter(array_map('strval', $p), fn ($s) => trim($s) !== '')) : [];
 }
 
+/** "Good morning", "Good afternoon" or "Good evening" in the storyteller's own time zone. */
+function greeting(array $st): string
+{
+    try {
+        $tz = new DateTimeZone((string) ($st['timezone'] ?? 'UTC'));
+    } catch (Throwable) {
+        $tz = new DateTimeZone('UTC');
+    }
+    $h = (int) (new DateTimeImmutable('now', $tz))->format('G');
+    $part = $h >= 4 && $h < 12 ? 'morning' : ($h >= 12 && $h < 17 ? 'afternoon' : 'evening');
+    return 'Good ' . $part . ', ' . first_name((string) $st['name']) . '!';
+}
+
 function enc(?string $plain): ?string
 {
     return Crypto::enc($plain);

@@ -45,7 +45,7 @@ final class Digest
                 'st'        => $st,
                 'count'     => count($answers),
                 'highlight' => array_slice($answers, 0, 2),
-                'overall'   => Coverage::overall($st),
+                'summary'   => Coverage::summary($st)['text'],
                 'badges'    => array_map([Achievements::class, 'name'], Achievements::since((int) $st['id'], $since)),
                 'link'      => url('/storytellers/' . $st['id']),
             ];
@@ -64,7 +64,7 @@ final class Digest
         );
         $text = '';
         foreach ($sections as $s) {
-            $text .= first_name($s['st']['name']) . " answered {$s['count']} this week. Their story is {$s['overall']}% told.\n"
+            $text .= first_name($s['st']['name']) . " shared {$s['count']} this week ({$s['summary']}).\n"
                 . ($s['badges'] ? 'New badges: ' . implode(', ', $s['badges']) . "\n" : '') . "\n";
             foreach ($s['highlight'] as $a) {
                 $text .= ($a['question'] ? $a['question'] . "\n" : '') . mb_strimwidth(Protect::plain($a['text_raw']), 0, 400, '...') . "\n\n";

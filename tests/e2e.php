@@ -708,9 +708,27 @@ check(str_contains(last_mail('mom@example.com')['text'] ?? '', 'new badge: Holid
 check(Digest::sendTo(one("SELECT * FROM users WHERE email = 'shawn@example.com'"), gmdate('Y-m-d H:i:s', time() - 86400)) && str_contains(last_mail('shawn@example.com')['text'] ?? '', 'New badges:'), 'family see new badges in the weekly digest');
 q('DELETE FROM storytellers WHERE id = ?', [$sid]);
 
+echo "Share page\n";
+$r = http('GET', '/a/' . $send['token'] . '/share', null, 'mom');
+check($r['status'] === 200 && str_contains($r['body'], 'How would you like to share today?'), 'storytellers have a Share page');
+check(str_contains($r['body'], 'Have a conversation') && str_contains($r['body'], 'Answer today') && str_contains($r['body'], 'Tell a story of your own'), 'it offers the three paths');
+check((bool) preg_match('/Good (morning|afternoon|evening), [^<]+!/', $r['body']), 'the header greets her for her time of day');
+check(str_contains($r['body'], 'Your life story so far') && str_contains($r['body'], ' stories'), 'it shows her stories so far, not a percentage');
+check(!str_contains($r['body'], '% told'), 'no percentage anywhere on it');
+check(!preg_match('#>Today&\#039;s questions</a>|>Tell a story</a>#', $r['body']) && str_contains($r['body'], '>My stories</a>'), 'the tabs are now Share, My stories and Family');
+$fr = http('GET', '/a/' . $send['token'] . '/share', null, 'fwd');
+check(!str_contains($fr['body'], 'Your life story so far') && !str_contains($fr['body'], 'in a row'), 'a forwarded link sees the paths but not her streak or story count');
+check(!str_contains(http('GET', '/a/' . $send['token'] . '/stories', null, 'mom')['body'], '% told') && !str_contains(http('GET', '/dashboard')['body'], 'of the story told'), 'My stories and the dashboard show stories and pages instead of percentages');
+$tellPage = http('GET', '/a/' . $send['token'] . '/tell', null, 'mom')['body'];
+check(str_contains($tellPage, 'id="record"') && str_contains($tellPage, 'id="story-text"'), 'Write it and Record it land on the right part of Tell a story');
+$stRow = one('SELECT * FROM storytellers WHERE id = ?', [$stId]);
+q('UPDATE storytellers SET best_streak = 0 WHERE id = ?', [$stId]);
+check(Achievements::streakMessage(['id' => 999999, 'frequency' => 'daily', 'timezone' => 'America/Edmonton', 'best_streak' => 0]) === null, 'no streak line before there is anything to celebrate');
+check(str_contains((string) Achievements::streakMessage(['id' => 999999, 'frequency' => 'daily', 'timezone' => 'America/Edmonton', 'best_streak' => 9]), 'Welcome back! Your personal best is 9 days'), 'after a break it welcomes her back and shows her best');
+
 echo "The companion\n";
 $r = http('GET', '/a/' . $send['token'] . '/talk', null, 'mom');
-check($r['status'] === 200 && str_contains($r['body'], 'Talk with Ellie') && str_contains($r['body'], '>Talk</a>'), 'storytellers have a Talk page and tab');
+check($r['status'] === 200 && str_contains($r['body'], 'Talk with Ellie') && preg_match('#class="active"[^>]*>Share</a>#', $r['body']), 'storytellers have a Talk page, under the Share tab');
 check(!str_contains(http('GET', '/a/' . $send['token'] . '/talk', null, 'fwd')['body'], 'Start talking'), 'a forwarded link cannot open it');
 $tcsrf = csrf_from($r['body']);
 $tb = '/a/' . $send['token'] . '/talk';

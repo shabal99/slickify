@@ -36,6 +36,23 @@ final class Coverage
         return $rows;
     }
 
+    /** What to show instead of a percentage: stories told and pages of the book so far. */
+    public static function summary(array $st): array
+    {
+        $stories = (int) one('SELECT COUNT(*) c FROM answers WHERE storyteller_id = ?', [$st['id']])['c'];
+        $pages = (int) round(Achievements::totalWords((int) $st['id']) / 300);
+        return ['stories' => $stories, 'pages' => $pages, 'text' => self::summaryText($stories, $pages)];
+    }
+
+    public static function summaryText(int $stories, int $pages): string
+    {
+        $s = $stories . ' ' . ($stories === 1 ? 'story' : 'stories');
+        if ($pages >= 1) {
+            $s .= ' · about ' . $pages . ' ' . ($pages === 1 ? 'page' : 'pages') . ' of the book so far';
+        }
+        return $s;
+    }
+
     public static function overall(array $st): int
     {
         $rows = self::report($st);

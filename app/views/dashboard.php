@@ -14,8 +14,7 @@
   <a class="card teller-card" href="/storytellers/<?= (int) $st['id'] ?>">
     <h2><?= e($st['name']) ?><?php if ((int) $st['user_id'] === (int) $user['id']): ?> <small>(you)</small><?php endif; ?></h2>
     <p class="muted">Born <?= (int) $st['birth_year'] ?> · <?= $st['status'] === 'paused' ? 'Paused' : 'Active' ?></p>
-    <progress class="bar" value="<?= (int) $st['overall'] ?>" max="100"></progress>
-    <p><strong><?= (int) $st['overall'] ?>%</strong> of the story told · <?= (int) $st['answer_count'] ?> answers</p>
+    <p><?= e($st['summary']) ?></p>
   </a>
 <?php endforeach; ?>
 </div>

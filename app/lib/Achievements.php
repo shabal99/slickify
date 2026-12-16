@@ -380,6 +380,38 @@ final class Achievements
 
     // ---------- Helpers ----------
 
+    /** Words the storyteller has written or said, across all their stories. */
+    public static function totalWords(int $stId): int
+    {
+        $n = 0;
+        foreach (all('SELECT text_raw FROM answers WHERE storyteller_id = ?', [$stId]) as $r) {
+            $n += self::words((string) $r['text_raw']);
+        }
+        return $n;
+    }
+
+    /** "You've told a story 5 days in a row..." or null when there's nothing to say. */
+    public static function streakMessage(array $st): ?string
+    {
+        $s = self::streak($st);
+        $best = max($s['best'], $s['current']);
+        $unit = $s['unit'] === 'days' ? 'days' : 'emails';
+        $did = $s['unit'] === 'days' ? "You've told a story" : "You've answered";
+        if ($s['current'] >= 2 && $s['current'] >= $best) {
+            return "$did {$s['current']} $unit in a row. That's your best yet, keep it going!";
+        }
+        if ($s['current'] >= 2) {
+            return "$did {$s['current']} $unit in a row, and your personal best is $best. Keep up the great work!";
+        }
+        if ($s['current'] === 1) {
+            return $s['unit'] === 'days' ? 'Lovely to hear from you. Share again tomorrow to start a streak!' : 'Lovely to hear from you. Answer the next email to start a streak!';
+        }
+        if ($best >= 2) {
+            return "Welcome back! Your personal best is $best $unit in a row.";
+        }
+        return null;
+    }
+
     private static function words(string $text): int
     {
         $text = trim((string) preg_replace(Protect::MARKER, 'x', $text));

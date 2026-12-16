@@ -23,15 +23,15 @@ $catLabel = ['fact' => 'Fact', 'story' => 'Story', 'view' => 'View on life'];
 <div class="two-col">
   <aside>
     <section class="card">
-      <h2><?= (int) $overall ?>% told</h2>
-      <p class="muted">Each chapter fills up as <?= $isSelf ? 'you answer' : e($first) . ' answers' ?>. Questions lean toward the thinnest chapters.</p>
+      <h2><?= e($summary['text']) ?></h2>
+      <p class="muted">The bars show which chapters have the most stories so far. Questions lean toward the thinner ones.</p>
       <ul class="coverage">
         <?php foreach ($coverage as $row): ?>
           <li class="<?= $filterEra === $row['era'] ? 'active' : '' ?>">
             <a href="?era=<?= e($row['era']) ?>">
               <span class="cov-label"><?= e($row['label']) ?><?php if ($row['years']): ?> <small><?= e($row['years']) ?></small><?php endif; ?></span>
               <progress class="bar" value="<?= (int) $row['percent'] ?>" max="100"></progress>
-              <small><?= (int) $row['count'] ?> answers</small>
+              <small><?= (int) $row['count'] ?> <?= (int) $row['count'] === 1 ? 'story' : 'stories' ?></small>
             </a>
           </li>
         <?php endforeach; ?>

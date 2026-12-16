@@ -4,12 +4,13 @@ $me = current_user();
 $navToken ??= null;
 $here = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
 $nav = $navToken ? [
-    '/a/' . $navToken           => "Today's questions",
-    '/a/' . $navToken . '/tell' => 'Tell a story',
-] + (Companion::enabled() ? ['/a/' . $navToken . '/talk' => 'Talk'] : []) + [
+    '/a/' . $navToken . '/share'   => 'Share',
     '/a/' . $navToken . '/stories' => 'My stories',
     '/a/' . $navToken . '/family'  => 'Family',
 ] : [];
+// Today's questions, Tell a story and Talk all live under Share.
+$sharePaths = $navToken ? ['/a/' . $navToken, '/a/' . $navToken . '/tell', '/a/' . $navToken . '/talk'] : [];
+$active = in_array($here, $sharePaths, true) ? '/a/' . $navToken . '/share' : $here;
 ?>
 <!doctype html>
 <html lang="en">
@@ -32,14 +33,17 @@ $nav = $navToken ? [
 <header class="site-header">
   <div class="wrap header-row">
     <?= render_partial('logo') ?>
-    <?php if ($me): ?><nav><a href="/dashboard">Dashboard</a></nav><?php endif; ?>
+    <div class="header-right">
+      <?php if (isset($st['name'], $st['timezone']) && $navToken): ?><span class="greeting"><?= e(greeting($st)) ?></span><?php endif; ?>
+      <?php if ($me): ?><nav><a href="/dashboard">Dashboard</a></nav><?php endif; ?>
+    </div>
   </div>
 </header>
 <main class="wrap narrow">
   <?php if ($nav): ?>
     <nav class="tabs" aria-label="Your pages">
       <?php foreach ($nav as $href => $label): ?>
-        <a href="<?= e($href) ?>"<?= $here === $href ? ' class="active" aria-current="page"' : '' ?>><?= e($label) ?></a>
+        <a href="<?= e($href) ?>"<?= $active === $href ? ' class="active" aria-current="page"' : '' ?>><?= e($label) ?></a>
       <?php endforeach; ?>
     </nav>
   <?php endif; ?>

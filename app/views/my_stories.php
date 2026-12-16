@@ -1,6 +1,5 @@
 <h1>My stories</h1>
-<p class="lede"><?= count($answers) ?> so far. Your story is <strong><?= (int) $overall ?>%</strong> told.</p>
-<progress class="bar" value="<?= (int) $overall ?>" max="100"></progress>
+<p class="lede"><?= e(str_replace('of the book', 'of your book', $summary['text'])) ?>.</p>
 <?= badge_strip($st, '/a/' . $navToken . '/badges') ?>
 <p class="button-row"><?php if ($answers): ?><a class="btn secondary" href="/a/<?= e($navToken) ?>/book">See my book draft</a> <?php endif; ?><a class="btn secondary" href="/a/<?= e($navToken) ?>/about">About you</a></p>
 

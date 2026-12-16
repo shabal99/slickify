@@ -168,8 +168,7 @@ return [
             redirect('/storytellers/new');
         }
         foreach ($storytellers as &$st) {
-            $st['overall'] = Coverage::overall($st);
-            $st['answer_count'] = (int) one('SELECT COUNT(*) c FROM answers WHERE storyteller_id = ?', [$st['id']])['c'];
+            $st['summary'] = Coverage::summary($st)['text'];
         }
         unset($st);
         view('dashboard', ['title' => 'Your storytellers', 'user' => $user, 'storytellers' => $storytellers]);
@@ -258,7 +257,7 @@ return [
             'reactions'     => $reactions,
             'sendQuestions' => $sendQuestions,
             'coverage'      => Coverage::report($st),
-            'overall'       => Coverage::overall($st),
+            'summary'       => Coverage::summary($st),
             'filterEra'     => $era,
             'suggested'     => $suggested,
             'pending'       => $pending,
@@ -373,6 +372,25 @@ return [
         [, $st] = teller($token);
         require_teller_signin($st, $token);
         view('badges', badges_view($st, true, "/a/$token/stories") + ['navToken' => $token], 'layout_teller');
+    }],
+
+    // ---------- Share: the storyteller's home, three ways to share ----------
+
+    ['GET', '/a/(?<token>[a-f0-9]{32})/share', function (string $token) {
+        $send = answer_send($token);
+        $st = one('SELECT * FROM storytellers WHERE id = ?', [$send['storyteller_id']]);
+        $today = one("SELECT * FROM sends WHERE storyteller_id = ? AND emailed = 1 ORDER BY sent_at DESC, id DESC LIMIT 1", [$st['id']]);
+        $todayQuestions = $today ? array_values(Answers::sendQuestions((int) $today['id'])) : [];
+        $answered = $today ? array_map('intval', array_column(all('SELECT DISTINCT question_id FROM answers WHERE send_id = ? AND question_id IS NOT NULL', [$today['id']]), 'question_id')) : [];
+        $todayLeft = array_values(array_filter($todayQuestions, fn ($q) => !in_array((int) $q['id'], $answered, true)));
+        view('share', [
+            'title' => 'Share', 'st' => $st, 'navToken' => $token, 'base' => "/a/$token",
+            'today' => $today, 'todayQuestions' => $todayQuestions, 'todayLeft' => $todayLeft,
+            // Streak and story counts only for the storyteller herself, not a forwarded link.
+            'companionOn' => Companion::enabled(), 'signedIn' => teller_signed_in($st),
+            'streakMessage' => teller_signed_in($st) ? Achievements::streakMessage($st) : null,
+            'summary' => Coverage::summary($st),
+        ], 'layout_teller');
     }],
 
     // ---------- The companion ----------
@@ -662,7 +680,7 @@ return [
         }
         view('my_stories', [
             'title' => 'My stories', 'st' => $st, 'answers' => $answers, 'media' => $media,
-            'overall' => Coverage::overall($st), 'navToken' => $token,
+            'summary' => Coverage::summary($st), 'navToken' => $token,
         ], 'layout_teller');
     }],
 

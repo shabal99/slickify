@@ -106,7 +106,7 @@ CREATE TABLE IF NOT EXISTS answers (
   storyteller_id INT UNSIGNED NOT NULL,
   question_id INT UNSIGNED NULL,
   send_id INT UNSIGNED NULL,
-  channel ENUM('email','web','voice') NOT NULL,
+  channel ENUM('email','web','voice','companion') NOT NULL,
   title VARCHAR(190) NULL,
   era VARCHAR(32) NULL,
   added_by INT UNSIGNED NULL,
@@ -162,6 +162,30 @@ CREATE TABLE IF NOT EXISTS jobs (
   last_error TEXT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY ix_jobs_pick (status, run_after)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS conversations (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  storyteller_id INT UNSIGNED NOT NULL,
+  mode ENUM('voice','text') NOT NULL,
+  started_at DATETIME NOT NULL,
+  ended_at DATETIME NULL,
+  seconds INT UNSIGNED NOT NULL DEFAULT 0,
+  summary TEXT NULL,
+  stories_saved INT UNSIGNED NOT NULL DEFAULT 0,
+  processed_at DATETIME NULL,
+  KEY ix_conv_st (storyteller_id, started_at),
+  CONSTRAINT fk_conv_st FOREIGN KEY (storyteller_id) REFERENCES storytellers(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS conversation_turns (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  conversation_id INT UNSIGNED NOT NULL,
+  role ENUM('storyteller','companion') NOT NULL,
+  text TEXT NOT NULL,
+  created_at DATETIME NOT NULL,
+  KEY ix_turn_conv (conversation_id, id),
+  CONSTRAINT fk_turn_conv FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS achievements (

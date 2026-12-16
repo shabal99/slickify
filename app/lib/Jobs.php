@@ -34,6 +34,7 @@ final class Jobs
                     'transcribe' => Transcriber::transcribe((int) $payload['answer_id']),
                     'followups'  => FollowUps::generate((int) $payload['answer_id']),
                     'facts'      => Facts::fromAnswer((int) $payload['answer_id']),
+                    'conversation' => Companion::process((int) $payload['conversation_id']),
                     default      => throw new RuntimeException('Unknown job type ' . $job['type']),
                 };
                 q("UPDATE jobs SET status = 'done', last_error = NULL WHERE id = ?", [$job['id']]);

@@ -375,6 +375,89 @@ return [
         view('badges', badges_view($st, true, "/a/$token/stories") + ['navToken' => $token], 'layout_teller');
     }],
 
+    // ---------- The companion ----------
+
+    ['GET', '/a/(?<token>[a-f0-9]{32})/talk', function (string $token) {
+        [, $st] = teller($token);
+        require_teller_signin($st, $token);
+        if (!Companion::enabled()) {
+            abort(404);
+        }
+        $recent = all('SELECT * FROM conversations WHERE storyteller_id = ? AND ended_at IS NOT NULL ORDER BY started_at DESC LIMIT 5', [$st['id']]);
+        view('talk', ['title' => 'Talk', 'st' => $st, 'navToken' => $token, 'base' => "/a/$token/talk",
+            'left' => Companion::secondsLeftToday($st), 'recent' => $recent], 'layout_teller');
+    }],
+
+    ['POST', '/a/(?<token>[a-f0-9]{32})/talk/start', function (string $token) {
+        header('Content-Type: application/json');
+        [, $st] = teller($token);
+        if (!teller_signed_in($st)) {
+            http_response_code(403);
+            echo json_encode(['error' => 'Please sign in again.']);
+            return;
+        }
+        try {
+            echo json_encode(Companion::start($st, post('mode') === 'text' ? 'text' : 'voice'));
+        } catch (Throwable $e) {
+            log_line('error', 'companion start: ' . $e->getMessage());
+            http_response_code(502);
+            echo json_encode(['error' => "Sorry, I couldn't start a conversation just now. Please try again in a minute."]);
+        }
+    }],
+
+    ['POST', '/a/(?<token>[a-f0-9]{32})/talk/(?<cid>\d+)/(?<action>say|turns|end)', function (string $token, string $cid, string $action) {
+        header('Content-Type: application/json');
+        [, $st] = teller($token);
+        $c = one('SELECT * FROM conversations WHERE id = ? AND storyteller_id = ?', [(int) $cid, $st['id']]);
+        if (!$c || !teller_signed_in($st)) {
+            http_response_code(403);
+            echo json_encode(['error' => 'Please sign in again.']);
+            return;
+        }
+        if ($action === 'end') {
+            Companion::end((int) $c['id'], post('seconds') !== '' ? (int) post('seconds') : null);
+            echo json_encode(['ok' => true]);
+            return;
+        }
+        if ($c['ended_at']) {
+            http_response_code(409);
+            echo json_encode(['error' => 'This conversation has ended.']);
+            return;
+        }
+        if ($action === 'turns') {
+            $turns = json_decode(post('turns'), true);
+            foreach (array_slice(is_array($turns) ? $turns : [], 0, 50) as $t) {
+                if (is_array($t) && isset($t['role'], $t['text']) && is_string($t['text'])) {
+                    Companion::addTurn((int) $c['id'], $t['role'] === 'companion' ? 'companion' : 'storyteller', $t['text']);
+                }
+            }
+            echo json_encode(['ok' => true]);
+            return;
+        }
+        $elapsed = time() - strtotime($c['started_at'] . ' UTC');
+        if ($elapsed > Companion::maxSessionSeconds() || Companion::secondsLeftToday($st) <= 0 || rate_limited('companion-say:' . $st['id'], 60, 60)) {
+            echo json_encode(['reply' => "Let's stop here for today. Thank you for sharing. I'll save your stories for your family.", 'done' => true]);
+            return;
+        }
+        try {
+            echo json_encode(['reply' => Companion::reply((int) $c['id'], $st, mb_substr(post('message'), 0, 4000))]);
+        } catch (Throwable $e) {
+            log_line('error', 'companion reply: ' . $e->getMessage());
+            http_response_code(502);
+            echo json_encode(['error' => "Sorry, I didn't catch that. Could you try again?"]);
+        }
+    }],
+
+    ['POST', '/a/(?<token>[a-f0-9]{32})/talk/settings', function (string $token) {
+        [, $st] = teller($token);
+        require_teller_signin($st, $token);
+        $name = trim(mb_substr(preg_replace('/[^\p{L}\p{M} \'-]/u', '', post('companion_name')), 0, 40));
+        $voice = isset(Companion::VOICES[post('companion_voice')]) ? post('companion_voice') : 'marin';
+        q('UPDATE storytellers SET companion_name = ?, companion_voice = ? WHERE id = ?', [$name !== '' ? $name : 'Ellie', $voice, $st['id']]);
+        flash('Saved. Your companion will use this name and voice from the next conversation.');
+        redirect("/a/$token/talk");
+    }],
+
     // Her own book draft, with every protected word showing.
     ['GET', '/a/(?<token>[a-f0-9]{32})/book', function (string $token) {
         [, $st] = teller($token);

@@ -708,6 +708,45 @@ check(str_contains(last_mail('mom@example.com')['text'] ?? '', 'new badge: Holid
 check(Digest::sendTo(one("SELECT * FROM users WHERE email = 'shawn@example.com'"), gmdate('Y-m-d H:i:s', time() - 86400)) && str_contains(last_mail('shawn@example.com')['text'] ?? '', 'New badges:'), 'family see new badges in the weekly digest');
 q('DELETE FROM storytellers WHERE id = ?', [$sid]);
 
+echo "The companion\n";
+$r = http('GET', '/a/' . $send['token'] . '/talk', null, 'mom');
+check($r['status'] === 200 && str_contains($r['body'], 'Talk with Ellie') && str_contains($r['body'], '>Talk</a>'), 'storytellers have a Talk page and tab');
+check(!str_contains(http('GET', '/a/' . $send['token'] . '/talk', null, 'fwd')['body'], 'Start talking'), 'a forwarded link cannot open it');
+$tcsrf = csrf_from($r['body']);
+$tb = '/a/' . $send['token'] . '/talk';
+$t1 = json_decode(http('POST', "$tb/start", ['_csrf' => $tcsrf, 'mode' => 'text'], 'mom')['body'], true);
+check(($t1['greeting'] ?? '') !== '' && !empty($t1['conversation_id']), 'a typed conversation starts with a greeting');
+$t2 = json_decode(http('POST', "$tb/{$t1['conversation_id']}/say", ['_csrf' => $tcsrf, 'message' => 'I grew up on a farm near Moose Jaw.'], 'mom')['body'], true);
+check(($t2['reply'] ?? '') === 'That sounds lovely. What happened next?', 'the companion replies to what she types');
+check(count(Companion::turns((int) $t1['conversation_id'])) === 3 && str_starts_with(q('SELECT text FROM conversation_turns WHERE conversation_id = ? LIMIT 1', [$t1['conversation_id']])->fetch()['text'], Crypto::PREFIX), 'conversations are stored encrypted');
+$v1 = json_decode(http('POST', "$tb/start", ['_csrf' => $tcsrf, 'mode' => 'voice'], 'mom')['body'], true);
+check(($v1['client_secret'] ?? '') === 'ek_test_key' && (int) one('SELECT COUNT(*) c FROM conversations WHERE storyteller_id = ? AND ended_at IS NULL', [$stId])['c'] === 1, 'a voice conversation gets a short-lived key, and an unfinished one is closed');
+http('POST', "$tb/{$v1['conversation_id']}/turns", ['_csrf' => $tcsrf, 'turns' => json_encode([
+    ['role' => 'companion', 'text' => 'Hello! Tell me about the farm.'],
+    ['role' => 'storyteller', 'text' => 'We had cows and a big red barn, and every winter Dad flooded the yard for skating.'],
+])], 'mom');
+http('POST', "$tb/{$v1['conversation_id']}/end", ['_csrf' => $tcsrf, 'seconds' => 300], 'mom');
+check((int) one('SELECT seconds FROM conversations WHERE id = ?', [$v1['conversation_id']])['seconds'] <= 300, 'ending a conversation records its length');
+$before = (int) one('SELECT COUNT(*) c FROM answers WHERE storyteller_id = ?', [$stId])['c'];
+putenv('SLICKIFY_FAKE_AI_CONVO=' . json_encode(['summary' => 'Talked about the farm near Moose Jaw and skating in winter.', 'stories' => [
+    ['title' => 'The farm near Moose Jaw', 'era' => 'childhood', 'text' => 'I grew up on a farm near Moose Jaw. We had cows and a big red barn.'],
+    ['title' => 'Skating in the yard', 'era' => 'childhood', 'text' => 'Every winter Dad flooded the yard so we could skate until dark.'],
+]]));
+Jobs::run();
+putenv('SLICKIFY_FAKE_AI_CONVO');
+$conv = one('SELECT * FROM conversations WHERE id = ?', [$v1['conversation_id']]);
+check((int) $conv['stories_saved'] === 2 && (int) one('SELECT COUNT(*) c FROM answers WHERE storyteller_id = ?', [$stId])['c'] >= $before + 2 && $conv['processed_at'], 'a finished conversation becomes stories in her timeline');
+check((bool) one("SELECT id FROM answers WHERE storyteller_id = ? AND channel = 'companion' LIMIT 1", [$stId]), 'stories from conversations are marked as from the companion');
+$ins = Companion::instructions(one('SELECT * FROM storytellers WHERE id = ?', [$stId]), 'voice');
+check(str_contains($ins, 'Moose Jaw') && str_contains($ins, 'Shawn (53)') && str_contains($ins, '911') && str_contains($ins, 'You are an AI'), 'the companion knows past conversations and family, and the safety rules');
+check(str_contains(http('GET', $tb, null, 'mom')['body'], '2 stories saved'), 'her Talk page lists recent conversations');
+http('POST', "$tb/settings", ['_csrf' => $tcsrf, 'companion_name' => 'Rose', 'companion_voice' => 'cedar'], 'mom');
+$stNow = one('SELECT companion_name, companion_voice FROM storytellers WHERE id = ?', [$stId]);
+check($stNow['companion_name'] === 'Rose' && $stNow['companion_voice'] === 'cedar', 'she can choose the companion\'s name and voice');
+q("INSERT INTO conversations (storyteller_id, mode, started_at, ended_at, seconds) VALUES (?, 'voice', ?, ?, 3600)", [$stId, now(), now()]);
+$v2 = json_decode(http('POST', "$tb/start", ['_csrf' => $tcsrf, 'mode' => 'voice'], 'mom')['body'], true);
+check(str_contains($v2['error'] ?? '', 'all the talking time for today'), 'the daily time limit is enforced');
+
 echo "New devices and signing out everywhere\n";
 $r = http('GET', '/login', null, 'momtablet');
 http('POST', '/storyteller-signin', ['_csrf' => csrf_from($r['body']), 'email' => 'mom@example.com'], 'momtablet');

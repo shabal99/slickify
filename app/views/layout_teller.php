@@ -6,6 +6,7 @@ $here = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
 $nav = $navToken ? [
     '/a/' . $navToken           => "Today's questions",
     '/a/' . $navToken . '/tell' => 'Tell a story',
+] + (Companion::enabled() ? ['/a/' . $navToken . '/talk' => 'Talk'] : []) + [
     '/a/' . $navToken . '/stories' => 'My stories',
     '/a/' . $navToken . '/family'  => 'Family',
 ] : [];

@@ -36,6 +36,14 @@ return [
     ],
 
     // AI follow-up questions. Uses the OpenAI key above. Set 'followups' => false to turn off.
+    // The companion: voice and text conversations that become stories. Uses the OpenAI key above.
+    'companion' => [
+        'enabled'        => true,
+        'voice_model'    => 'gpt-realtime',
+        'daily_minutes'  => 30,   // per storyteller, voice and text together
+        'max_session'    => 20,   // minutes in one conversation
+    ],
+
     'ai' => [
         'model'     => 'gpt-5.6-luna',
         'followups' => true,

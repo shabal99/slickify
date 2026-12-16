@@ -11,7 +11,7 @@ require __DIR__ . '/../app/bootstrap.php';
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
 header('Referrer-Policy: same-origin');
-header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; media-src 'self' blob:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'self'");
+header("Content-Security-Policy: default-src 'self'; connect-src 'self' https://api.openai.com; img-src 'self' data:; media-src 'self' blob:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'self'");
 header('Permissions-Policy: microphone=(self), camera=(), geolocation=()');
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';

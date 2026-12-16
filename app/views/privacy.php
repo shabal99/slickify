@@ -32,7 +32,7 @@
   <p>We use a small number of service providers to run Slickify. They only receive what they need to do their job:</p>
   <ul>
     <li><strong>Postmark</strong> sends and receives our emails, including the replies storytellers send.</li>
-    <li><strong>OpenAI</strong> transcribes voice recordings, suggests follow-up questions, and writes tidied versions of a story when the storyteller asks for help. Details a storyteller protects are never sent. OpenAI does not use what we send through its API to train its models.</li>
+    <li><strong>OpenAI</strong> transcribes voice recordings, suggests follow-up questions, writes tidied versions of a story when the storyteller asks for help, and runs the companion's voice and typed conversations. Details a storyteller protects are never sent. OpenAI does not use what we send through its API to train its models.</li>
     <li><strong>Our hosting provider</strong> runs the servers where your stories are stored.</li>
     <li>If you order a printed book in the future, our printing partner will receive the book file and shipping address.</li>
   </ul>

@@ -184,3 +184,14 @@ details summary { cursor: pointer; color: var(--accent); font-weight: 600; margi
 .streak-box .num { font-family: var(--serif, Georgia, serif); font-size: 2rem; color: var(--accent); line-height: 1; }
 .badge-strip { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 8px 0 4px; }
 .badge-strip a { margin-left: 6px; }
+
+/* Companion */
+.talk .beta { font-size: .8rem; vertical-align: middle; background: #fbeee6; color: var(--accent); padding: 2px 8px; border-radius: 999px; font-family: var(--sans, sans-serif); }
+.btn.big { font-size: 1.2rem; padding: 16px 28px; }
+.talk-voice { text-align: center; margin: 20px 0; }
+.talk-status { color: var(--muted); margin-top: 12px; }
+.talk-captions { text-align: left; max-height: 320px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: #fffdfb; margin-top: 14px; }
+.talk-captions p { margin: 0 0 8px; }
+.talk-text-switch { margin: 8px 0 16px; }
+.talk-text-switch summary { cursor: pointer; color: var(--accent); }
+.talk-text-form textarea { width: 100%; margin-top: 10px; }
